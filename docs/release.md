@@ -69,9 +69,10 @@ Enter keeps the current one), writes that exact string into both
 `MediaCatchApp/Info.plist`, then runs: `swift test` →
 ad-hoc-signed Release build (in a temporary
 DerivedData, removed afterwards) → verify (signature, universal
-arm64+x86_64) → DMG → Sparkle-sign (under the `dkb-downloader` account).
-Output lands in `release-output/<version>/` (gitignored): the `.dmg` and
-its `.sig` (the raw EdDSA signature, ready to paste as-is), plus the DMG's
+arm64+x86_64) → one copy per chip (`ditto --arch`; `yt-dlp` and `ffmpeg`
+are kept as fetched) → a DMG and Sparkle signature for each (under the
+`dkb-downloader` account). Output lands in `release-output/<version>/`
+(gitignored): a `.dmg` and its `.sig` per chip (`-AppleSilicon`, `-Intel`) (the raw EdDSA signature, ready to paste as-is), plus each DMG's
 SHA-256 printed for comparing after upload.
 
 The version must be `MAJOR.MINOR.PATCH` and not lower than the current one
@@ -113,12 +114,12 @@ Set on the project/target in `MediaCatch.xcodeproj` (open it in Xcode to change)
 
 Not automated — go to **admin.dangkhoabach.vn → Apps** and use "Publish new
 app" (first release — slug `dkb-downloader`) or "Republish" (subsequent
-releases), ticking macOS and uploading:
+releases), ticking macOS (Apple Silicon) and macOS (Intel), then uploading:
 
-| Form field | File |
-|---|---|
-| Installer file | `MediaCatch-<version>.dmg` |
-| Sparkle signature (.sig) | `MediaCatch-<version>.dmg.sig` (paste its contents) |
+| Platform | Installer file | Sparkle signature (.sig) |
+|---|---|---|
+| macOS (Apple Silicon) | `MediaCatch-<version>-AppleSilicon.dmg` | `MediaCatch-<version>-AppleSilicon.dmg.sig` |
+| macOS (Intel) | `MediaCatch-<version>-Intel.dmg` | `MediaCatch-<version>-Intel.dmg.sig` |
 
 Leave "Updater bundle"/"Signature (.sig)" (the Tauri-format fields) empty —
 this app never shipped a Tauri auto-updater. The admin panel writes
@@ -137,9 +138,9 @@ git push origin v<version>
 
 On github.com/dangkhoabach/MediaCatch/releases/new pick that tag, title it
 `MediaCatch <version>` and write the English release notes, then an Install paragraph
-(**Open Anyway** on first launch and **Check for Updates…** for an installed copy) and the
-DMG's SHA-256. Attach the same `MediaCatch-<version>.dmg` that went to the admin panel, not
-a rebuild, and check that the SHA-256 GitHub shows for the asset matches. Older versions get
+(**Open Anyway** on first launch and **Check for Updates…** for an installed copy) and each
+DMG's SHA-256. Attach the same two DMGs (`MediaCatch-<version>-AppleSilicon.dmg`, `MediaCatch-<version>-Intel.dmg`) that went to the admin panel, not
+a rebuild, and check that the SHA-256 GitHub shows for each asset matches. Older versions get
 no GitHub release. Sparkle keeps reading the appcast on `updates.dangkhoabach.vn`; the
 GitHub release is for people who find the app through the repository.
 
