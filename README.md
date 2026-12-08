@@ -1,5 +1,7 @@
 # MediaCatch
 
+![Pasting a link, then picking one of its formats to download](docs/screenshots/new-download.webp)
+
 A native macOS front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a link, pick a
 format, and let a queue fetch the video, audio or playlist into a library you can search. It can
 also watch a channel or playlist and fetch new uploads as they appear.
