@@ -113,7 +113,7 @@ Set on the project/target in `Fetchly.xcodeproj` (open it in Xcode to change):
 ## Uploading a release
 
 Not automated — go to **admin.dangkhoabach.vn → Apps** and use "Publish new
-app" (first release — slug `dkb-downloader`) or "Republish" (subsequent
+app" (first release — slug `fetchly`) or "Republish" (subsequent
 releases), ticking macOS (Apple Silicon) and macOS (Intel), then uploading:
 
 | Platform | Installer file | Sparkle signature (.sig) |
@@ -123,7 +123,7 @@ releases), ticking macOS (Apple Silicon) and macOS (Intel), then uploading:
 
 Leave "Updater bundle"/"Signature (.sig)" (the Tauri-format fields) empty —
 this app never shipped a Tauri auto-updater. The admin panel writes
-`updates.dangkhoabach.vn/dkb-downloader/appcast.xml` from the Sparkle
+`updates.dangkhoabach.vn/fetchly/appcast.xml` from the Sparkle
 fields, which `SUFeedURL` in `Info.plist` points at.
 
 ## Tag and GitHub release
