@@ -44,7 +44,7 @@ private struct InspectorContent: View {
                 .font(.headline)
                 .lineLimit(3)
                 .textSelection(.enabled)
-            Picker("", selection: $tab) {
+            Picker(t("inspector.toggle"), selection: $tab) {
                 Text(t("inspector.overview")).tag(DownloadInspector.Tab.overview)
                 Text(t("inspector.connections")).tag(DownloadInspector.Tab.connections)
                 Text(t("inspector.log")).tag(DownloadInspector.Tab.log)

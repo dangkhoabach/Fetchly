@@ -49,6 +49,9 @@ final class HomeViewModel {
     var fileChecksum = ""
     /// yt-dlp couldn't read the page; this link can still be fetched as it is.
     private(set) var plainFileOffer: String?
+    /// The page the link came from, when the app that sent it said; kept
+    /// with the downloaded file.
+    private var referrer: String?
 
     /// An earlier download of the link about to start, and the start that
     /// waits for the user's answer.
@@ -114,7 +117,8 @@ final class HomeViewModel {
     /// Entry point for every "go fetch this" action in the UI. Replaces any
     /// fetch already in flight, so a second Fetch press doesn't leave the
     /// first yt-dlp process running unattended.
-    func startFetch(overrideUrl: String? = nil) {
+    func startFetch(overrideUrl: String? = nil, referrer: String? = nil) {
+        self.referrer = referrer
         fetchTask?.cancel()
         fetchTask = Task { [weak self] in
             await self?.fetchInfo(overrideUrl: overrideUrl)
@@ -213,22 +217,12 @@ final class HomeViewModel {
         try? urlHistoryRepo.upsert(url: link.url, title: link.fileName)
     }
 
-    /// The folder of the download's category.
-    private static func outputDir(
-        fileName: String?, url: String, contentType: String? = nil, isMedia: Bool = false, audioOnly: Bool = false
-    ) -> String {
-        let organization = OrganizationStore.shared
-        return organization.outputDir(for: organization.rules.classify(
-            fileName: fileName, url: url, contentType: contentType, isMedia: isMedia, audioOnly: audioOnly
-        ))
-    }
-
     /// Downloads the link yt-dlp couldn't read as it is, named by the server.
     func downloadPlainFile() async {
         guard let url = plainFileOffer else { return }
         let request = StartDownloadRequest(
             url: url, title: URL(string: url)?.lastPathComponent ?? url, formatSelector: "",
-            outputDir: Self.outputDir(fileName: nil, url: url), outputFormat: ""
+            outputDir: LinkStarter.outputDir(fileName: nil, url: url), outputFormat: "", referrer: referrer
         )
         await startChecked(request, kind: .http)
     }
@@ -245,7 +239,7 @@ final class HomeViewModel {
         let request = StartDownloadRequest(
             url: link.url, title: name.isEmpty ? link.fileName : name, formatSelector: "",
             outputDir: fileOutputDir.isEmpty ? AppSettings.ensureOutputDir() : fileOutputDir, outputFormat: "",
-            fileName: name.isEmpty ? nil : name, checksum: checksumText.isEmpty ? nil : checksumText
+            fileName: name.isEmpty ? nil : name, referrer: referrer, checksum: checksumText.isEmpty ? nil : checksumText
         )
         await startChecked(request, kind: .http)
     }
@@ -362,7 +356,7 @@ final class HomeViewModel {
             url: fetchedUrl,
             title: info.title,
             formatSelector: selector,
-            outputDir: Self.outputDir(fileName: nil, url: fetchedUrl, isMedia: true, audioOnly: !format.hasVideo && format.hasAudio),
+            outputDir: LinkStarter.outputDir(fileName: nil, url: fetchedUrl, isMedia: true, audioOnly: !format.hasVideo && format.hasAudio),
             outputFormat: AppSettings.outputFormat(),
             embedMetadata: AppSettings.embedMetadata(),
             audioOnly: !format.hasVideo && format.hasAudio,
@@ -390,14 +384,6 @@ final class HomeViewModel {
     /// is more than `BatchPattern.maxLinks`.
     var batchLinks: [String]? { BatchPattern.links(in: batchText) }
 
-    /// What one batch link turned out to be.
-    private enum BatchLookup: Sendable {
-        case file(FileLinkInfo)
-        case media(VideoInfo)
-        case torrent
-        case failed(String)
-    }
-
     func submitBatch() async {
         guard let urls = batchLinks, !urls.isEmpty else { return }
 
@@ -405,13 +391,8 @@ final class HomeViewModel {
         batchItems = urls.map { BatchItem(url: $0) }
         defer { batchRunning = false }
 
-        let outputFormat = AppSettings.outputFormat()
-        let embedMetadata = AppSettings.embedMetadata()
         let cookiesBrowser = AppSettings.cookiesBrowser()
         let cookiesFile = AppSettings.cookiesFile()
-        let rateLimit = AppSettings.rateLimit()
-        let subtitleLanguages = AppSettings.subtitleLanguages()
-        let userAgent = AppServices.userAgent
         let hostRules = OrganizationStore.shared.hostRules
 
         for index in urls.indices where !isFetchableURL(urls[index]) {
@@ -438,32 +419,21 @@ final class HomeViewModel {
 
             for index in chunk { batchItems[index].status = .working }
 
-            let fetched = await withTaskGroup(of: (Int, BatchLookup).self) { group in
+            let fetched = await withTaskGroup(of: (Int, LinkStarter.Lookup).self) { group in
                 for index in chunk {
                     let itemUrl = urls[index]
                     group.addTask {
-                        switch await LinkResolver.resolve(
-                            itemUrl, userAgent: userAgent, credentials: KeychainHTTPCredentials(), hostRules: hostRules
-                        ) {
-                        case .file(let link): return (index, .file(link))
-                        case .torrent: return (index, .torrent)
-                        case .media: break
-                        }
-                        do {
-                            // Batch rows have their own per-item status line and
-                            // no room for a paragraph of yt-dlp prose, so the
-                            // warnings are dropped here; the single-video path
-                            // is where they're surfaced.
-                            let fetched = try await client.fetchVideoInfo(
-                                url: itemUrl, cookiesBrowser: cookiesBrowser, cookiesFile: cookiesFile
-                            )
-                            return (index, .media(fetched.info))
-                        } catch {
-                            return (index, .failed("\(error)"))
-                        }
+                        // Batch rows have their own per-item status line and
+                        // no room for a paragraph of yt-dlp prose, so the
+                        // warnings are dropped; the single-video path is
+                        // where they're surfaced.
+                        let lookup = await LinkStarter.lookup(
+                            itemUrl, hostRules: hostRules, client: client, cookiesBrowser: cookiesBrowser, cookiesFile: cookiesFile
+                        )
+                        return (index, lookup)
                     }
                 }
-                var results: [(Int, BatchLookup)] = []
+                var results: [(Int, LinkStarter.Lookup)] = []
                 for await result in group { results.append(result) }
                 // Results arrive in completion order; queue the downloads in
                 // the order the user typed them instead.
@@ -483,40 +453,11 @@ final class HomeViewModel {
                         batchItems[index].message = t("home.torrentLater")
                         continue
                     case .file(let link):
-                        let request = StartDownloadRequest(
-                            url: itemUrl, title: link.fileName, formatSelector: "",
-                            outputDir: Self.outputDir(fileName: link.fileName, url: itemUrl, contentType: link.contentType),
-                            outputFormat: ""
-                        )
-                        try await downloadManager.start(request, kind: .http)
+                        try await downloadManager.start(LinkStarter.fileRequest(itemUrl, link), kind: .http)
                         batchItems[index].message = link.fileName
                     case .media(let info):
                         try? urlHistoryRepo.upsert(url: itemUrl, title: info.title)
-                        let selector: String
-                        if audioOnly {
-                            selector = "bestaudio/best"
-                        } else {
-                            guard let best = info.formats.filter(\.hasVideo).max(by: { ($0.height ?? 0) < ($1.height ?? 0) }) else {
-                                throw YtdlpError.processFailed(t("home.noFormatSelected"))
-                            }
-                            selector = best.hasAudio ? best.formatId : "\(best.formatId)+bestaudio/best"
-                        }
-
-                        let request = StartDownloadRequest(
-                            url: itemUrl, title: info.title, formatSelector: selector,
-                            outputDir: Self.outputDir(fileName: nil, url: itemUrl, isMedia: true, audioOnly: audioOnly),
-                            outputFormat: outputFormat,
-                            embedMetadata: embedMetadata, audioOnly: audioOnly,
-                            cookiesBrowser: cookiesBrowser,
-                            rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,
-                            // Not split-chapters: that toggle is driven by the
-                            // fetched video's own chapter count, which batch mode
-                            // never has in front of the user. Carrying the
-                            // single-download toggle over silently would apply a
-                            // setting they can't see from here.
-                            cookiesFile: cookiesFile
-                        )
-                        try await downloadManager.start(request)
+                        try await downloadManager.start(LinkStarter.mediaRequest(itemUrl, info, audioOnly: audioOnly))
                         batchItems[index].message = info.title
                     }
                     batchItems[index].status = .done
@@ -538,9 +479,20 @@ final class HomeViewModel {
     /// Mirrors `Home.tsx`'s `useEffect` on `pendingFetchUrl` — called from
     /// the view whenever `AppNavigationState.shared.pendingFetchUrl` changes.
     func handlePendingFetch(_ pendingUrl: String) {
+        let navigation = AppNavigationState.shared
         batchMode = false
         url = pendingUrl
-        startFetch(overrideUrl: pendingUrl)
-        AppNavigationState.shared.pendingFetchUrl = nil
+        startFetch(overrideUrl: pendingUrl, referrer: navigation.pendingReferrer)
+        navigation.pendingFetchUrl = nil
+        navigation.pendingReferrer = nil
+    }
+
+    /// Several links from outside the app wait in the batch box for the
+    /// user to start them.
+    func handlePendingBatch(_ text: String) {
+        batchMode = true
+        batchItems = []
+        batchText = text
+        AppNavigationState.shared.pendingBatchText = nil
     }
 }

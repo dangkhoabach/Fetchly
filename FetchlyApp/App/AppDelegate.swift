@@ -26,6 +26,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = AppUpdater.shared // starts Sparkle's check-on-launch loop
         presentDatabaseRecoveryAlertIfNeeded()
         observeSleepAndWake()
+        NSApp.servicesProvider = linkService
+        NSUpdateDynamicServices()
+        pasteLinksAnywhere()
+    }
+
+    private let linkService = LinkService()
+
+    /// `fetchly://` links, and `.webloc` or text files dropped on the Dock
+    /// icon or opened with the app.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        LinkInbox.open(urls)
+    }
+
+    /// ⌘V in the main window outside a text field pastes the links on the
+    /// clipboard into Home, wherever the window is.
+    private func pasteLinksAnywhere() {
+        // Key events arrive on the main thread.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                  event.charactersIgnoringModifiers == "v"
+            else { return event }
+            let windowNumber = event.windowNumber
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let window = NSApp.window(withWindowNumber: windowNumber),
+                      !WindowPresenter.mainWindows(in: [window]).isEmpty, !(window.firstResponder is NSText)
+                else { return false }
+                let links = LinkInbox.links(on: .general)
+                guard !links.isEmpty else { return false }
+                LinkInbox.receive(links)
+                return true
+            }
+            return handled ? nil : event
+        }
     }
 
     /// File downloads store their progress before the Mac sleeps and open

@@ -18,6 +18,12 @@ struct QueueView: View {
             }
             list
         }
+        // What ⌘. acts on, only while the queue is on screen: every tab
+        // stays mounted.
+        .focusedSceneValue(
+            \.selectedDownload,
+            navigation.selectedSection == .queue ? viewModel.downloads.first { $0.id == selection } : nil
+        )
         .inspector(isPresented: $showInspector) {
             DownloadInspector(download: DownloadListStore.shared.all.first { $0.id == selection })
         }
@@ -142,19 +148,42 @@ struct QueueView: View {
                 ProgressView().progressViewStyle(.linear)
                 Text(t("queue.finishing")).font(.caption).foregroundStyle(.secondary)
             default:
-                if let written = snapshot?.downloadedBytes, let total = snapshot?.totalBytes, total > 0 {
-                    ProgressView(value: Double(min(written, total)), total: Double(total))
-                } else if snapshot?.downloadedBytes != nil {
-                    // Bytes without a size: the server didn't say how big.
-                    ProgressView().progressViewStyle(.linear)
-                } else {
-                    ProgressView(value: percent(from: progress), total: 100)
+                Group {
+                    if let written = snapshot?.downloadedBytes, let total = snapshot?.totalBytes, total > 0 {
+                        ProgressView(value: Double(min(written, total)), total: Double(total))
+                    } else if snapshot?.downloadedBytes != nil {
+                        // Bytes without a size: the server didn't say how big.
+                        ProgressView().progressViewStyle(.linear)
+                    } else {
+                        ProgressView(value: percent(from: progress), total: 100)
+                    }
                 }
+                // VoiceOver reads the bar as the row's name and everything
+                // the line under it shows.
+                .accessibilityLabel(download.title.isEmpty ? download.url : download.title)
+                .accessibilityValue(spokenProgress(snapshot: snapshot, progress: progress))
                 details(snapshot: snapshot, progress: progress)
             }
         }
         .padding(.vertical, 6)
         .contextMenu { menuItems(download) }
+    }
+
+    private func spokenProgress(snapshot: TransferSnapshot?, progress: DownloadProgress?) -> String {
+        var parts: [String] = []
+        if let written = snapshot?.downloadedBytes, let total = snapshot?.totalBytes, total > 0 {
+            parts.append("\(Int(Double(min(written, total)) / Double(total) * 100))%")
+            parts.append(t("queue.bytesOf", ["done": Self.bytes(written), "total": Self.bytes(total)]))
+        } else if let written = snapshot?.downloadedBytes {
+            parts.append(Self.bytes(written))
+        } else {
+            parts.append("\(Int(percent(from: progress)))%")
+        }
+        if let speed = progress?.speed.trimmingCharacters(in: .whitespaces), !speed.isEmpty { parts.append(speed) }
+        if let eta = progress?.eta.trimmingCharacters(in: .whitespaces), !eta.isEmpty {
+            parts.append(t("queue.eta", ["eta": eta]))
+        }
+        return parts.joined(separator: ", ")
     }
 
     /// Bytes or percent, speed, connections and time left, then a warning
@@ -213,7 +242,7 @@ struct QueueView: View {
             if download.status == .downloading || download.status == .paused || download.status == .queued {
                 let isPaused = download.status == .paused
                 Button {
-                    Task { await viewModel.togglePause(download) }
+                    Task { await QueueViewModel.togglePause(download) }
                 } label: {
                     Image(systemName: isPaused ? "play.fill" : "pause.fill")
                 }
@@ -238,9 +267,9 @@ struct QueueView: View {
             Button(t("queue.startNow")) { Task { await viewModel.startNow(id) } }
         }
         if download.status == .paused {
-            Button(t("queue.resume")) { Task { await viewModel.togglePause(download) } }
+            Button(t("queue.resume")) { Task { await QueueViewModel.togglePause(download) } }
         } else if download.status == .downloading || download.status == .queued {
-            Button(t("queue.pause")) { Task { await viewModel.togglePause(download) } }
+            Button(t("queue.pause")) { Task { await QueueViewModel.togglePause(download) } }
         }
         Button(t("queue.copyLink")) {
             NSPasteboard.general.clearContents()

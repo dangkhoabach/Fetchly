@@ -47,6 +47,12 @@ final class AppNavigationState {
     /// to ask Home to re-fetch a URL as soon as it's visible. Home clears it
     /// once handled.
     var pendingFetchUrl: String?
+    /// The page the pending link came from, when the sender said.
+    var pendingReferrer: String?
+    /// Several links from outside the app, for Home's batch box.
+    var pendingBatchText: String?
+    /// Bumped to put the cursor in Home's link field (⌘N).
+    var linkFieldFocusTick = 0
 
     private init() {}
 }

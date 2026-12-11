@@ -40,13 +40,13 @@ final class DownloadEventCenter {
         case .completed(let downloadId, let outputPath):
             progressById[downloadId] = nil
             changeTick += 1
-            notifyIfEnabled(titleKey: "notification.downloadComplete.title", downloadId: downloadId, route: "library")
+            notifyIfEnabled(titleKey: "notification.downloadComplete.title", downloadId: downloadId, route: "library", kind: .completed)
             PostActionRunner.run(downloadId: downloadId, outputPath: outputPath)
             QueuePolicyController.shared.downloadEnded()
         case .failed(let downloadId, _):
             progressById[downloadId] = nil
             changeTick += 1
-            notifyIfEnabled(titleKey: "notification.downloadError.title", downloadId: downloadId, route: "library")
+            notifyIfEnabled(titleKey: "notification.downloadError.title", downloadId: downloadId, route: "library", kind: .failed)
             QueuePolicyController.shared.downloadEnded()
         case .canceled(let downloadId), .paused(let downloadId):
             progressById[downloadId] = nil
@@ -59,13 +59,15 @@ final class DownloadEventCenter {
     /// Mirrors `App.tsx::DownloadNotifications` — body is the download's own
     /// title (looked up fresh from the DB), same for both outcomes; only the
     /// notification's title differs.
-    private func notifyIfEnabled(titleKey: String, downloadId: Int64, route: String) {
+    private func notifyIfEnabled(titleKey: String, downloadId: Int64, route: String, kind: NotificationManager.Kind) {
         guard AppSettings.notificationsEnabled() else { return }
         let downloads = (try? AppServices.downloadRepo.list()) ?? []
         let downloadTitle = downloads.first { $0.id == downloadId }?.title ?? ""
         let notificationTitle = t(titleKey)
         Task {
-            await NotificationManager.shared.notify(title: notificationTitle, body: downloadTitle, route: route)
+            await NotificationManager.shared.notify(
+                title: notificationTitle, body: downloadTitle, route: route, kind: kind, downloadId: downloadId
+            )
         }
     }
 }

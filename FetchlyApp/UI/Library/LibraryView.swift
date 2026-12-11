@@ -67,12 +67,13 @@ struct LibraryView: View {
         .toolbar {
             if navigation.selectedSection == .library {
                 ToolbarItemGroup(placement: .automatic) {
-                    Picker("", selection: $viewModel.tab) {
+                    Picker(t("nav.library"), selection: $viewModel.tab) {
                         Text(t("library.tabDownloads")).tag(LibraryViewModel.Tab.downloads)
                         Text(t("library.tabRecent")).tag(LibraryViewModel.Tab.recent)
                         Text(t("library.tabStatistics")).tag(LibraryViewModel.Tab.statistics)
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                 }
 
                 // Without this, macOS 26's Liquid Glass toolbar fuses the

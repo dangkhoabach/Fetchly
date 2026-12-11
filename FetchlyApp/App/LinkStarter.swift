@@ -1,0 +1,80 @@
+import FetchlyCore
+import Foundation
+
+/// Turns a link into a download without asking anything: a file as the
+/// server names it, a video at its best quality. Batch mode and the
+/// Shortcuts action both start links this way.
+enum LinkStarter {
+    /// What a link turned out to be.
+    enum Lookup: Sendable {
+        case file(FileLinkInfo)
+        case media(VideoInfo)
+        case torrent
+        case failed(String)
+    }
+
+    /// Asks the server first, then yt-dlp for a page.
+    static func lookup(
+        _ url: String, hostRules: [HostRule], client: YtdlpClient, cookiesBrowser: String?, cookiesFile: String?
+    ) async -> Lookup {
+        switch await LinkResolver.resolve(
+            url, userAgent: AppServices.userAgent, credentials: KeychainHTTPCredentials(), hostRules: hostRules
+        ) {
+        case .file(let link): return .file(link)
+        case .torrent: return .torrent
+        case .media: break
+        }
+        do {
+            return .media(try await client.fetchVideoInfo(url: url, cookiesBrowser: cookiesBrowser, cookiesFile: cookiesFile).info)
+        } catch {
+            return .failed("\(error)")
+        }
+    }
+
+    /// The folder of the download's category.
+    @MainActor
+    static func outputDir(
+        fileName: String?, url: String, contentType: String? = nil, isMedia: Bool = false, audioOnly: Bool = false
+    ) -> String {
+        let organization = OrganizationStore.shared
+        return organization.outputDir(for: organization.rules.classify(
+            fileName: fileName, url: url, contentType: contentType, isMedia: isMedia, audioOnly: audioOnly
+        ))
+    }
+
+    @MainActor
+    static func fileRequest(_ url: String, _ link: FileLinkInfo) -> StartDownloadRequest {
+        StartDownloadRequest(
+            url: url, title: link.fileName, formatSelector: "",
+            outputDir: outputDir(fileName: link.fileName, url: url, contentType: link.contentType),
+            outputFormat: ""
+        )
+    }
+
+    /// The best video with its sound, or only the best sound.
+    @MainActor
+    static func mediaRequest(_ url: String, _ info: VideoInfo, audioOnly: Bool) throws -> StartDownloadRequest {
+        let selector: String
+        if audioOnly {
+            selector = "bestaudio/best"
+        } else {
+            guard let best = info.formats.filter(\.hasVideo).max(by: { ($0.height ?? 0) < ($1.height ?? 0) }) else {
+                throw YtdlpError.processFailed(t("home.noFormatSelected"))
+            }
+            selector = best.hasAudio ? best.formatId : "\(best.formatId)+bestaudio/best"
+        }
+        return StartDownloadRequest(
+            url: url, title: info.title, formatSelector: selector,
+            outputDir: outputDir(fileName: nil, url: url, isMedia: true, audioOnly: audioOnly),
+            outputFormat: AppSettings.outputFormat(),
+            embedMetadata: AppSettings.embedMetadata(), audioOnly: audioOnly,
+            cookiesBrowser: AppSettings.cookiesBrowser(),
+            rateLimit: AppSettings.rateLimit(), subtitleLanguages: AppSettings.subtitleLanguages(),
+            // Not split-chapters: that toggle is driven by the fetched
+            // video's own chapter count, which nobody sees from here.
+            // Carrying the single-download toggle over silently would apply
+            // a setting they can't see.
+            cookiesFile: AppSettings.cookiesFile()
+        )
+    }
+}

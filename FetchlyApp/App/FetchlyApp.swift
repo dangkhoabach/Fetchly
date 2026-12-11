@@ -37,6 +37,10 @@ struct FetchlyApp: App {
                 .onAppear { applyAppearance() }
                 .onChange(of: theme) { _, _ in applyAppearance() }
         }
+        // `fetchly://` links and files opened with the app go to
+        // `AppDelegate.application(_:open:)`; without this SwiftUI also
+        // opens a second main window for each.
+        .handlesExternalEvents(matching: [])
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button(t("menubar.about")) { AboutWindow.show() }
@@ -61,8 +65,8 @@ struct FetchlyApp: App {
                 }
                 .keyboardShortcut(",", modifiers: .command)
             }
-            // One main window: no File › New Window.
-            CommandGroup(replacing: .newItem) {}
+            // One main window: File › New Window gives way to Add Link.
+            DownloadCommands()
         }
     }
 }

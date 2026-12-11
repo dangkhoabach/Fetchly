@@ -29,9 +29,14 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.setAccessibilityTitle("Fetchly")
         item.button?.addSubview(NSHostingView(rootView: OpenWindowKeeper()))
+        // A link, text or a file dropped on the icon goes to Home.
+        item.button?.window?.registerForDraggedTypes([.URL, .fileURL, .string])
+        item.button?.window?.delegate = dropTarget
         statusItem = item
         updateIcon()
     }
+
+    private let dropTarget = StatusItemDropTarget()
 
     /// The arrow, filled while something downloads.
     private func updateIcon() {
@@ -139,6 +144,21 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     @objc private func checkForUpdates() { AppUpdater.checkForUpdates() }
     @objc private func showAbout() { AboutWindow.show() }
     @objc private func quit() { NSApp.terminate(nil) }
+}
+
+/// Takes what is dropped on the status item: its window hands the drag to
+/// its delegate.
+@MainActor
+final class StatusItemDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination {
+    func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        .copy
+    }
+
+    func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let links = LinkInbox.links(on: sender.draggingPasteboard)
+        LinkInbox.receive(links)
+        return !links.isEmpty
+    }
 }
 
 /// The window under the status item. A non-activating panel: it takes the

@@ -19,6 +19,7 @@ private func formatDuration(_ seconds: Double?) -> String {
 struct HomeView: View {
     @State private var viewModel = HomeViewModel()
     @Bindable private var navigation = AppNavigationState.shared
+    @FocusState private var linkFieldFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -107,6 +108,15 @@ struct HomeView: View {
                 viewModel.handlePendingFetch(pending)
             }
         }
+        .task(id: navigation.pendingBatchText) {
+            if let text = navigation.pendingBatchText {
+                viewModel.handlePendingBatch(text)
+            }
+        }
+        .onChange(of: navigation.linkFieldFocusTick) {
+            viewModel.batchMode = false
+            linkFieldFocused = true
+        }
         // Mirrors the old Tauri app's page-level `onDrop`: dragging a link
         // in (e.g. from Safari's address bar) fills the URL field and kicks
         // off Fetch Info in one action, instead of requiring copy-paste.
@@ -184,6 +194,7 @@ struct HomeView: View {
             TextField(t("home.urlPlaceholder"), text: $viewModel.url)
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.large)
+                .focused($linkFieldFocused)
                 .onSubmit { viewModel.startFetch() }
             fetchInfoButton
         }

@@ -48,7 +48,8 @@ final class QueueViewModel {
 
     /// The status comes from the database, so a download paused before the
     /// app last quit shows as paused too.
-    func togglePause(_ download: Download) async {
+    /// Also what Downloads › Pause or Resume (⌘.) does to the selected row.
+    static func togglePause(_ download: Download) async {
         guard let id = download.id else { return }
         if download.status == .paused {
             await AppServices.downloadManager.resume(downloadId: id)
