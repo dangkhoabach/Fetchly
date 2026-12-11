@@ -6,7 +6,7 @@ import Observation
 @Observable
 @MainActor
 final class LibraryViewModel {
-    enum Tab { case downloads, recent }
+    enum Tab { case downloads, recent, statistics }
     enum StatusFilter: Hashable { case all, completed, failed }
 
     var tab: Tab = .downloads {

@@ -62,8 +62,14 @@ public actor MediaPipeline: DownloadEngine {
     }
 
     private var runs: [Int64: Run] = [:]
+    /// Writes a line in the row's log.
+    private let note: @Sendable (Int64, ActivityEntry.Kind, String?) -> Void
 
-    public init(ytdlpURL: URL, ffmpegURL: URL?, http: HTTPEngine, resolveTimeout: Duration = .seconds(180)) {
+    public init(
+        ytdlpURL: URL, ffmpegURL: URL?, http: HTTPEngine, resolveTimeout: Duration = .seconds(180),
+        note: @escaping @Sendable (Int64, ActivityEntry.Kind, String?) -> Void = { _, _, _ in }
+    ) {
+        self.note = note
         self.ytdlpURL = ytdlpURL
         self.ffmpegURL = ffmpegURL
         self.http = http
@@ -337,6 +343,7 @@ public actor MediaPipeline: DownloadEngine {
             run.next = nil
             run.refreshed = true
             run.stage = .refreshing
+            note(id, .linkRenewed, nil)
             run.progress = [:]
             runs[id] = run
             let job = run.job
@@ -371,6 +378,7 @@ public actor MediaPipeline: DownloadEngine {
         guard var run = runs[id] else { return }
         if run.stage == .ytdlp { return }
         log.notice("download \(id): yt-dlp downloads it itself: \(reason, privacy: .public)")
+        note(id, .fellBack, reason)
         run.stage = .ytdlp
         run.plan = nil
         run.active = []

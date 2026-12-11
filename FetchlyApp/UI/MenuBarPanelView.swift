@@ -49,6 +49,12 @@ private struct MenuBarPanelContent: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
             }
+            if stats.activeDownloads.contains(where: { $0.status == .downloading }) {
+                TotalSpeedChart()
+                    .frame(height: 32)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
+            }
             Divider()
             downloads
             Divider()
@@ -113,6 +119,21 @@ private struct MenuBarPanelContent: View {
         .foregroundStyle(highlighted ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
         .help(title)
         .accessibilityLabel(title)
+    }
+}
+
+/// The last minute of speed over every download, read once a second.
+private struct TotalSpeedChart: View {
+    @State private var values: [Double] = []
+
+    var body: some View {
+        SpeedChart(values: values, showsAxis: false)
+            .task {
+                while !Task.isCancelled {
+                    values = await AppServices.downloadManager.totalSpeedHistory()
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
     }
 }
 

@@ -144,6 +144,27 @@ public struct AppDatabase: Sendable {
                 """)
         }
 
+        // What happened to each download, for its log, and how much was
+        // downloaded each day, for the statistics.
+        migrator.registerMigration("v4_activity") { db in
+            try db.execute(sql: """
+                CREATE TABLE download_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+                    at TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    detail TEXT
+                );
+                CREATE INDEX download_log_by_download ON download_log(download_id, id);
+
+                CREATE TABLE daily_stats (
+                    day TEXT PRIMARY KEY,
+                    bytes INTEGER NOT NULL DEFAULT 0,
+                    seconds INTEGER NOT NULL DEFAULT 0
+                );
+                """)
+        }
+
         return migrator
     }
 }

@@ -1,4 +1,6 @@
+import AppKit
 import FetchlyCore
+import QuickLook
 import SwiftUI
 
 @MainActor
@@ -31,6 +33,9 @@ struct LibraryView: View {
     @State private var pendingDeleteDownload: Download?
     @State private var pendingDeleteRecent: UrlHistoryEntry?
     @State private var showClearRecentConfirm = false
+    @State private var selection: Int64?
+    @State private var showInspector = false
+    @State private var previewURL: URL?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -41,9 +46,14 @@ struct LibraryView: View {
             switch viewModel.tab {
             case .downloads: downloadsTab
             case .recent: recentTab
+            case .statistics: StatisticsView()
             }
         }
         .task { viewModel.start() }
+        .inspector(isPresented: Binding(get: { showInspector && viewModel.tab == .downloads }, set: { showInspector = $0 })) {
+            DownloadInspector(download: viewModel.records.first { $0.id == selection })
+        }
+        .quickLookPreview($previewURL)
         // A real `.toolbar` (merges into the window's title bar chrome and
         // picks up the Liquid Glass toolbar material on macOS 26+ for free)
         // instead of a Picker floating in the content area.
@@ -60,6 +70,7 @@ struct LibraryView: View {
                     Picker("", selection: $viewModel.tab) {
                         Text(t("library.tabDownloads")).tag(LibraryViewModel.Tab.downloads)
                         Text(t("library.tabRecent")).tag(LibraryViewModel.Tab.recent)
+                        Text(t("library.tabStatistics")).tag(LibraryViewModel.Tab.statistics)
                     }
                     .pickerStyle(.segmented)
                 }
@@ -89,6 +100,12 @@ struct LibraryView: View {
                         }
                         NativeSearchField(text: $viewModel.search, placeholder: t("library.searchPlaceholder"))
                             .frame(width: 200)
+                        Button {
+                            showInspector.toggle()
+                        } label: {
+                            Label(t("inspector.toggle"), systemImage: "sidebar.trailing")
+                        }
+                        .help(t("inspector.toggle"))
                     }
                 }
 
@@ -152,12 +169,42 @@ struct LibraryView: View {
         } else if viewModel.filteredRecords.isEmpty {
             Text(t("library.noMatches")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(viewModel.filteredRecords) { record in
-                downloadRow(record)
-                    .contextMenu { CategoryMenu(record: record) { viewModel.setCategory(record.id, $0) } }
+            List(selection: $selection) {
+                ForEach(viewModel.filteredRecords) { record in
+                    downloadRow(record)
+                        .tag(record.id ?? -1)
+                        .contextMenu {
+                            if let url = fileURL(record) {
+                                Button(t("library.quickLook")) { previewURL = url }
+                                Divider()
+                            }
+                            CategoryMenu(record: record) { viewModel.setCategory(record.id, $0) }
+                        }
+                        .onDrag { dragItem(record) }
+                }
             }
             .listStyle(.inset)
+            // Space previews the selected file, as in Finder.
+            .onKeyPress(.space) {
+                guard let url = fileURL(viewModel.records.first { $0.id == selection }) else { return .ignored }
+                previewURL = previewURL == url ? nil : url
+                return .handled
+            }
         }
+    }
+
+    /// The finished file, when it is still where it was saved.
+    private func fileURL(_ record: Download?) -> URL? {
+        guard let record, record.status == .completed, let path = record.outputPath,
+              FileManager.default.fileExists(atPath: path)
+        else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
+    /// The file itself, for Finder and other apps; nothing for a row whose
+    /// file is gone.
+    private func dragItem(_ record: Download) -> NSItemProvider {
+        fileURL(record).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider()
     }
 
     private func downloadRow(_ record: Download) -> some View {

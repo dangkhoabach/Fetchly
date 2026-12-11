@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		88BC1F4BE13F56313325722F /* StatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337061560F4B65CBF0BC44BF /* StatisticsView.swift */; };
+		84DFFABC6BF3E29CA44C995C /* DownloadInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AE0CCA4DFAB8BC1F95FCEE8 /* DownloadInspector.swift */; };
 		8A5FFF6D05A00E2008555C14 /* ScheduleSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE97937438194AB51FB1076 /* ScheduleSettings.swift */; };
 		65D1FF862BA4638D201B604A /* LoginItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEA7D593B73159274CCA7E1 /* LoginItem.swift */; };
 		2C354A44C950BCF0ACD58F00 /* QueuePolicyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F452B8BEAB97E3E60E9ACF /* QueuePolicyController.swift */; };
@@ -55,6 +57,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		337061560F4B65CBF0BC44BF /* StatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsView.swift; sourceTree = "<group>"; };
+		0AE0CCA4DFAB8BC1F95FCEE8 /* DownloadInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadInspector.swift; sourceTree = "<group>"; };
 		6FE97937438194AB51FB1076 /* ScheduleSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSettings.swift; sourceTree = "<group>"; };
 		EFEA7D593B73159274CCA7E1 /* LoginItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItem.swift; sourceTree = "<group>"; };
 		82F452B8BEAB97E3E60E9ACF /* QueuePolicyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuePolicyController.swift; sourceTree = "<group>"; };
@@ -155,6 +159,7 @@
 		8D0B7F8227A01ACD7F2223A6 /* Library */ = {
 			isa = PBXGroup;
 			children = (
+				337061560F4B65CBF0BC44BF /* StatisticsView.swift */,
 				E259D6F18A88BB7163332456 /* LibraryView.swift */,
 				F8BEA82DD37826B524859F46 /* LibraryViewModel.swift */,
 			);
@@ -164,6 +169,7 @@
 		923993D21F55138BA736E56E /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				0AE0CCA4DFAB8BC1F95FCEE8 /* DownloadInspector.swift */,
 				3E63D711387AE20C5A978861 /* ContentView.swift */,
 				904297B3BDED2480AC080C72 /* SidebarSettingsRow.swift */,
 				127E9939FB47E376C4183946 /* MenuBarPanelView.swift */,
@@ -376,6 +382,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				88BC1F4BE13F56313325722F /* StatisticsView.swift in Sources */,
+				84DFFABC6BF3E29CA44C995C /* DownloadInspector.swift in Sources */,
 				8A5FFF6D05A00E2008555C14 /* ScheduleSettings.swift in Sources */,
 				65D1FF862BA4638D201B604A /* LoginItem.swift in Sources */,
 				2C354A44C950BCF0ACD58F00 /* QueuePolicyController.swift in Sources */,

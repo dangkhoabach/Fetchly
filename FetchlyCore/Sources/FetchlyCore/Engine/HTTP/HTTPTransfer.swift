@@ -199,7 +199,11 @@ final class HTTPTransfer: @unchecked Sendable {
         lock.withLock {
             TransferSnapshot(
                 progress: lastProgress, downloadedBytes: SegmentPlanner.written(segments), totalBytes: total,
-                connections: connections.count, canResume: file == nil ? nil : ranged
+                connections: connections.count, canResume: file == nil ? nil : ranged,
+                segments: total == nil ? [] : segments,
+                connectionDetails: (connections.values.map { ($0, false) } + pendingRetries.values.map { ($0, true) })
+                    .map { ConnectionDetail(segment: $0.segmentIndex, attempts: $0.attempts, retrying: $1) }
+                    .sorted { $0.segment < $1.segment }
             )
         }
     }
@@ -632,6 +636,7 @@ final class HTTPTransfer: @unchecked Sendable {
     private func scheduleRetry(_ connection: SegmentConnection, retryAfter: TimeInterval?, message: String, status: Int?) {
         connection.attempts += 1
         connections[ObjectIdentifier(connection)] = nil
+        try? store.appendLog(id: id, .retrying, detail: "#\(connection.segmentIndex + 1) (\(connection.attempts)): \(message)")
         guard let delay = settings.retry.delay(attempt: connection.attempts, retryAfter: retryAfter) else {
             connection.close()
             if connections.isEmpty, pendingRetries.isEmpty {

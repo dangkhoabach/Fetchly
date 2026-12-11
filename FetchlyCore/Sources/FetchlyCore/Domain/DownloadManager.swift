@@ -105,6 +105,14 @@ public actor DownloadManager {
     private var minimumFreeSpace: Int64?
     private let freeSpace: @Sendable (String) -> Int64?
 
+    /// Samples the running downloads once a second while any run.
+    private var sampler: Task<Void, Never>?
+    private var lastWritten: [Int64: Int64] = [:]
+    private var rowSpeeds: [Int64: [Double]] = [:]
+    private var totalSpeeds: [Double] = []
+    /// Not yet added to the day's statistics.
+    private var unsaved = (bytes: Int64(0), seconds: Int64(0), samples: 0)
+
     public nonisolated let events: AsyncStream<DownloadEvent>
     private let eventsContinuation: AsyncStream<DownloadEvent>.Continuation
 
@@ -134,7 +142,9 @@ public actor DownloadManager {
             perHostConnections: perHostConnections, credentials: httpCredentials
         )
         self.httpEngine = httpEngine
-        self.mediaEngine = MediaPipeline(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, http: httpEngine)
+        self.mediaEngine = MediaPipeline(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, http: httpEngine) { id, kind, detail in
+            try? downloadRepo.appendLog(id: id, kind, detail: detail)
+        }
         self.partialsDirectory = partialsDirectory
         self.maxConcurrent = max(1, maxConcurrent)
         var continuation: AsyncStream<DownloadEvent>.Continuation!
@@ -224,6 +234,7 @@ public actor DownloadManager {
     public func start(_ request: StartDownloadRequest, kind: DownloadKind) async throws -> Int64 {
         let engineName = kind == .http ? "http" : "ytdlp"
         let downloadId = try downloadRepo.insertQueued(request: request, kind: kind, engine: engineName)
+        try? downloadRepo.appendLog(id: downloadId, .queued)
         if let error = await admit(reportingFailuresExcept: downloadId)[downloadId] {
             throw error
         }
@@ -240,6 +251,7 @@ public actor DownloadManager {
         }
         guard (try? downloadRepo.status(id: downloadId)) == .queued else { return false }
         try? downloadRepo.setStatus(id: downloadId, status: .paused)
+        try? downloadRepo.appendLog(id: downloadId, .paused)
         eventsContinuation.yield(.paused(downloadId: downloadId))
         return true
     }
@@ -361,6 +373,7 @@ public actor DownloadManager {
         // a queued row would start later as if it had never been cancelled.
         guard let status = try? downloadRepo.status(id: downloadId), status.isActive else { return }
         try? downloadRepo.setStatus(id: downloadId, status: .canceled)
+        try? downloadRepo.appendLog(id: downloadId, .canceled)
         await discardData(downloadId: downloadId)
         eventsContinuation.yield(.canceled(downloadId: downloadId))
     }
@@ -391,6 +404,7 @@ public actor DownloadManager {
         while !running.isEmpty, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
+        saveStats()
         guard resumeAtNextLaunch else { return }
         for id in wereRunning where running[id] == nil && (try? downloadRepo.status(id: id)) == .paused {
             try? downloadRepo.setStatus(id: id, status: .queued)
@@ -400,6 +414,69 @@ public actor DownloadManager {
     public func snapshot(downloadId: Int64) async -> TransferSnapshot? {
         guard let kind = running[downloadId] else { return nil }
         return await engine(for: kind).snapshot(id: downloadId)
+    }
+
+    // MARK: - Speed and statistics
+
+    /// Seconds of speed kept for the charts.
+    public static let historyLength = 60
+
+    /// Bytes per second of one running download, one value a second, oldest
+    /// first.
+    public func speedHistory(downloadId: Int64) -> [Double] {
+        rowSpeeds[downloadId] ?? []
+    }
+
+    /// The same over every running download.
+    public func totalSpeedHistory() -> [Double] {
+        totalSpeeds
+    }
+
+    private func startSampling(_ id: Int64) {
+        lastWritten[id] = (try? downloadRepo.storedProgress(id: id)) ?? 0
+        guard sampler == nil else { return }
+        sampler = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, await self.sample() else { return }
+            }
+        }
+    }
+
+    /// One second of every running download; false once none runs.
+    private func sample() async -> Bool {
+        var total: Int64 = 0
+        for (id, kind) in running {
+            guard let written = await engine(for: kind).snapshot(id: id)?.downloadedBytes, running[id] != nil else { continue }
+            let delta = max(0, written - (lastWritten[id] ?? written))
+            lastWritten[id] = written
+            total += delta
+            rowSpeeds[id] = Array((rowSpeeds[id, default: []] + [Double(delta)]).suffix(Self.historyLength))
+        }
+        totalSpeeds = Array((totalSpeeds + [Double(total)]).suffix(Self.historyLength))
+        unsaved.bytes += total
+        if total > 0 { unsaved.seconds += 1 }
+        unsaved.samples += 1
+        if unsaved.samples >= 10 { saveStats() }
+        guard running.isEmpty else { return true }
+        saveStats()
+        sampler = nil
+        totalSpeeds = []
+        return false
+    }
+
+    /// A download stopped: what arrived since the last sample still counts.
+    private func settle(_ id: Int64, completed: Bool) {
+        guard let last = lastWritten.removeValue(forKey: id) else { return }
+        rowSpeeds[id] = nil
+        let progress = try? downloadRepo.progress(id: id)
+        let written = completed ? (progress?.total ?? progress?.written) : progress?.written
+        if let written, written > last { unsaved.bytes += written - last }
+    }
+
+    private func saveStats() {
+        try? downloadRepo.addDailyStat(day: DailyStat.key(for: Date()), bytes: unsaved.bytes, seconds: unsaved.seconds)
+        unsaved = (0, 0, 0)
     }
 
     // MARK: - Queue
@@ -443,6 +520,8 @@ public actor DownloadManager {
         let dir = workDir(for: id)
         running[id] = kind
         try? downloadRepo.setStatus(id: id, status: .downloading)
+        try? downloadRepo.appendLog(id: id, .started)
+        startSampling(id)
         do {
             guard let request = try downloadRepo.request(id: id) else {
                 throw CocoaError(.coderValueNotFound)
@@ -454,7 +533,9 @@ public actor DownloadManager {
             return nil
         } catch {
             running[id] = nil
+            settle(id, completed: false)
             try? downloadRepo.setStatus(id: id, status: .error, errorMessage: HTTPTransfer.message(for: error))
+            try? downloadRepo.appendLog(id: id, .failed, detail: HTTPTransfer.message(for: error))
             if kind == .media { try? FileManager.default.removeItem(at: dir) }
             return error
         }
@@ -471,24 +552,32 @@ public actor DownloadManager {
         case .completed(let id, let outputPath):
             running[id] = nil
             heldBack.remove(id)
+            settle(id, completed: true)
             try? downloadRepo.setStatus(id: id, status: .completed)
+            try? downloadRepo.appendLog(id: id, .completed)
             try? downloadRepo.setOutputPath(id: id, outputPath: outputPath)
             eventsContinuation.yield(.completed(downloadId: id, outputPath: outputPath))
         case .failed(let id, let message):
             running[id] = nil
             heldBack.remove(id)
+            settle(id, completed: false)
             try? downloadRepo.setStatus(id: id, status: .error, errorMessage: message)
+            try? downloadRepo.appendLog(id: id, .failed, detail: message)
             eventsContinuation.yield(.failed(downloadId: id, message: message))
         case .paused(let id):
             running[id] = nil
             // Stopped by a hold: it waits in the queue for the hold to end.
             let held = heldBack.remove(id) != nil
+            settle(id, completed: false)
             try? downloadRepo.setStatus(id: id, status: held ? .queued : .paused)
+            try? downloadRepo.appendLog(id: id, held ? .held : .paused)
             eventsContinuation.yield(.paused(downloadId: id))
         case .canceled(let id):
             running[id] = nil
             heldBack.remove(id)
+            settle(id, completed: false)
             try? downloadRepo.setStatus(id: id, status: .canceled)
+            try? downloadRepo.appendLog(id: id, .canceled)
             eventsContinuation.yield(.canceled(downloadId: id))
         }
         // A slot is free now.

@@ -37,16 +37,39 @@ public struct TransferSnapshot: Sendable, Equatable {
     /// False for a file download that a pause or a failure would start over
     /// (the server doesn't serve ranges); nil when not known yet.
     public var canResume: Bool?
+    /// A file download's byte ranges and how far each is written, for the
+    /// segment map; empty while the size is unknown, and for media.
+    public var segments: [Segment]
+    /// Each connection of a file download, working or waiting to try again.
+    public var connectionDetails: [ConnectionDetail]
 
     public init(
         progress: DownloadProgress? = nil, downloadedBytes: Int64? = nil, totalBytes: Int64? = nil, connections: Int,
-        canResume: Bool? = nil
+        canResume: Bool? = nil, segments: [Segment] = [], connectionDetails: [ConnectionDetail] = []
     ) {
         self.progress = progress
         self.downloadedBytes = downloadedBytes
         self.totalBytes = totalBytes
         self.connections = connections
         self.canResume = canResume
+        self.segments = segments
+        self.connectionDetails = connectionDetails
+    }
+}
+
+/// One connection of a file download, as the inspector shows it.
+public struct ConnectionDetail: Sendable, Equatable {
+    /// The segment it fetches.
+    public var segment: Int
+    /// Failures so far on this connection.
+    public var attempts: Int
+    /// Waiting to try again after a failure.
+    public var retrying: Bool
+
+    public init(segment: Int, attempts: Int, retrying: Bool) {
+        self.segment = segment
+        self.attempts = attempts
+        self.retrying = retrying
     }
 }
 

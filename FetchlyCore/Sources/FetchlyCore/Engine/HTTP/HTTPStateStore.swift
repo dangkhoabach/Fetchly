@@ -41,6 +41,14 @@ public protocol HTTPStateStore: Sendable {
     func hostCaps() throws -> [String: Int]
     func setHostCap(host: String, cap: Int) throws
     func hostRules() throws -> [HostRule]
+    /// A line in the row's log.
+    func appendLog(id: Int64, _ kind: ActivityEntry.Kind, detail: String?, at date: Date) throws
+}
+
+extension HTTPStateStore {
+    func appendLog(id: Int64, _ kind: ActivityEntry.Kind, detail: String?) throws {
+        try appendLog(id: id, kind, detail: detail, at: Date())
+    }
 }
 
 extension DownloadRepository: HTTPStateStore {

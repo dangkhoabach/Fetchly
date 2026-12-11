@@ -7,6 +7,8 @@ struct QueueView: View {
     @Bindable private var navigation = AppNavigationState.shared
     private var eventCenter: DownloadEventCenter { DownloadEventCenter.shared }
     private var policy: QueuePolicyController { QueuePolicyController.shared }
+    @State private var selection: Int64?
+    @State private var showInspector = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,6 +17,9 @@ struct QueueView: View {
                 Divider()
             }
             list
+        }
+        .inspector(isPresented: $showInspector) {
+            DownloadInspector(download: DownloadListStore.shared.all.first { $0.id == selection })
         }
         .toolbar {
             // Same guard as Home's toolbar: every tab stays mounted.
@@ -34,6 +39,12 @@ struct QueueView: View {
                     }
                     .help(t("queue.resumeAll"))
                     .disabled(!viewModel.downloads.contains { $0.status == .paused })
+                    Button {
+                        showInspector.toggle()
+                    } label: {
+                        Label(t("inspector.toggle"), systemImage: "sidebar.trailing")
+                    }
+                    .help(t("inspector.toggle"))
                 }
             }
         }
@@ -72,17 +83,17 @@ struct QueueView: View {
             // rows get the system's native background/hover/separator
             // chrome — and, on macOS 26+, the Liquid Glass sidebar/list
             // material automatically, with no styling of our own.
-            List {
+            List(selection: $selection) {
                 if !viewModel.started.isEmpty {
                     Section(t("queue.section.started")) {
-                        ForEach(viewModel.started) { row($0) }
+                        ForEach(viewModel.started) { row($0).tag($0.id ?? -1) }
                     }
                 }
                 if !viewModel.waiting.isEmpty {
                     // Only the waiting ones can be reordered: the order is
                     // which starts next.
                     Section(t("queue.section.waiting")) {
-                        ForEach(viewModel.waiting) { row($0) }
+                        ForEach(viewModel.waiting) { row($0).tag($0.id ?? -1) }
                             .onMove { viewModel.moveWaiting(from: $0, to: $1) }
                     }
                 }
