@@ -13,7 +13,9 @@ also watch a channel or playlist and fetch new uploads as they appear.
 - **Formats**: every format yt-dlp reports, with resolution, frame rate, codec and size, or
   audio only. A video-only format gets the best audio track merged in.
 - **Queue**: several downloads at once (the limit is a setting), with progress, speed and time
-  left, pause, resume and cancel. Optional rate limit and subtitles.
+  left, pause, resume and cancel. The queue is kept across restarts: waiting downloads start by
+  themselves when the app opens again, and a paused or interrupted one continues from what it
+  had already fetched. Optional rate limit and subtitles.
 - **Batch and playlists**: paste links one per line, or a playlist link that expands into its
   videos for review, before everything goes to the queue.
 - **Library**: completed downloads with Play and Reveal in Finder, failed ones with Retry, and

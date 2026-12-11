@@ -17,7 +17,24 @@ enum AppDatabaseLocation {
         appDataDirectory().appendingPathComponent("bin", isDirectory: true)
     }
 
+    /// One work folder per download, named by its row id, while it downloads
+    /// and is post-processed. Unlike the system temp folder, macOS never
+    /// clears it, so a paused download keeps its data across restarts;
+    /// `DownloadManager.restore()` removes what no row needs any more.
+    static func partialsDirectory() -> URL {
+        appDataDirectory().appendingPathComponent("Partials", isDirectory: true)
+    }
+
     private static func appDataDirectory() -> URL {
+        #if DEBUG
+        // A development build shares the bundle id, and so the database, of
+        // the installed app; this keeps test runs out of the real library.
+        if let override = ProcessInfo.processInfo.environment["FETCHLY_DATA_DIR"], !override.isEmpty {
+            let dir = URL(fileURLWithPath: override, isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
+        }
+        #endif
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let bundleID = Bundle.main.bundleIdentifier ?? "com.dangkhoabach.dkb-downloader"
         let dir = base.appendingPathComponent(bundleID, isDirectory: true)

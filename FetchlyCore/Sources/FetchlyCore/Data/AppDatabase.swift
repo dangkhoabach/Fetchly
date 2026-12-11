@@ -78,6 +78,46 @@ public struct AppDatabase: Sendable {
                 """)
         }
 
+        // Columns are only ever added, each with a default or NULL, so every
+        // row of an existing library stays as it was: a `media` download at
+        // the queue position of its id.
+        migrator.registerMigration("v2_engineState") { db in
+            try db.execute(sql: """
+                ALTER TABLE downloads ADD COLUMN kind TEXT NOT NULL DEFAULT 'media';
+                ALTER TABLE downloads ADD COLUMN engine TEXT;
+                ALTER TABLE downloads ADD COLUMN request_json TEXT;
+                ALTER TABLE downloads ADD COLUMN total_bytes INTEGER;
+                ALTER TABLE downloads ADD COLUMN downloaded_bytes INTEGER;
+                ALTER TABLE downloads ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE downloads ADD COLUMN source_page_url TEXT;
+                ALTER TABLE downloads ADD COLUMN work_dir TEXT;
+                ALTER TABLE downloads ADD COLUMN etag TEXT;
+                ALTER TABLE downloads ADD COLUMN last_modified TEXT;
+                ALTER TABLE downloads ADD COLUMN completed_at TEXT;
+                UPDATE downloads SET position = id;
+                CREATE INDEX downloads_by_queue ON downloads(status, priority, position);
+
+                CREATE TABLE download_segments (
+                    download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+                    part INTEGER NOT NULL DEFAULT 0,
+                    idx INTEGER NOT NULL,
+                    start_offset INTEGER NOT NULL,
+                    end_offset INTEGER NOT NULL,
+                    done_bytes INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (download_id, part, idx)
+                );
+
+                CREATE TABLE host_rules (
+                    host TEXT PRIMARY KEY,
+                    max_connections INTEGER,
+                    rate_limit INTEGER,
+                    headers_json TEXT,
+                    note TEXT
+                );
+                """)
+        }
+
         return migrator
     }
 }

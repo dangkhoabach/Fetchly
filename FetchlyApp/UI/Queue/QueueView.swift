@@ -39,6 +39,7 @@ struct QueueView: View {
         let id = download.id ?? -1
         let progress = eventCenter.progressById[id]
         let isQueued = download.status == .queued
+        let isPaused = download.status == .paused
 
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -48,12 +49,12 @@ struct QueueView: View {
                 // would be a permanent no-op on a queued row.
                 if !isQueued {
                     Button {
-                        Task { await viewModel.togglePause(id) }
+                        Task { await viewModel.togglePause(download) }
                     } label: {
-                        Image(systemName: viewModel.isPaused(id) ? "play.fill" : "pause.fill")
+                        Image(systemName: isPaused ? "play.fill" : "pause.fill")
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(viewModel.isPaused(id) ? t("queue.resume") : t("queue.pause"))
+                    .accessibilityLabel(isPaused ? t("queue.resume") : t("queue.pause"))
                 }
                 Button {
                     Task { await viewModel.cancel(id) }
@@ -67,6 +68,10 @@ struct QueueView: View {
             if isQueued {
                 // A determinate 0% bar would read as "started but stuck".
                 Text(t("queue.waiting")).font(.caption).foregroundStyle(.secondary)
+            } else if isPaused {
+                // yt-dlp reports no byte counts, so there is no honest bar to
+                // freeze here; the download continues from its data on Resume.
+                Text(t("queue.paused")).font(.caption).foregroundStyle(.secondary)
             } else {
                 ProgressView(value: percent(from: progress), total: 100)
                 HStack {

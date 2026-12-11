@@ -99,7 +99,7 @@ private struct MenuBarPanelContent: View {
     }
 }
 
-/// One download in progress, or waiting for a slot; opens the queue.
+/// One download in progress, waiting for a slot or paused; opens the queue.
 private struct DownloadRow: View {
     let download: Download
     @State private var isHovered = false
@@ -111,7 +111,7 @@ private struct DownloadRow: View {
             WindowPresenter.showMainWindow()
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: download.status == .downloading ? "arrow.down.circle.fill" : "clock")
+                Image(systemName: symbol)
                     .foregroundStyle(download.status == .downloading ? Color.accentColor : .secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: download.title.isEmpty ? download.url : download.title).lineLimit(1)
@@ -131,8 +131,18 @@ private struct DownloadRow: View {
         .onHover { isHovered = $0 }
     }
 
-    /// The live percentage and speed while it downloads; waiting otherwise.
+    private var symbol: String {
+        switch download.status {
+        case .downloading, .finishing: return "arrow.down.circle.fill"
+        case .paused: return "pause.circle"
+        default: return "clock"
+        }
+    }
+
+    /// The live percentage and speed while it downloads; paused or waiting
+    /// otherwise.
     private var detail: String {
+        if download.status == .paused { return t("queue.paused") }
         guard download.status == .downloading else { return t("menubar.waiting") }
         guard let id = download.id, let progress = DownloadEventCenter.shared.progressById[id] else { return t("menubar.starting") }
         return [progress.percent, progress.speed].filter { !$0.isEmpty }.joined(separator: " · ")

@@ -94,7 +94,7 @@ struct ProcessRunnerTests {
     /// Canceling (or quitting with) a *paused* download has to actually kill
     /// the child. Unlike Linux — where a SIGTERM sent to a SIGSTOPped process
     /// stays pending until it's resumed — Darwin acts on it right away, so
-    /// `cancel`/`terminateAll` need no SIGCONT first. Pinned here because
+    /// a caller that suspended it needs no SIGCONT first. Pinned here because
     /// that difference is easy to "fix" based on the Linux behavior.
     @Test func aSuspendedProcessStillActsOnTerminate() async throws {
         let runner = try ProcessRunner(executableURL: shell, arguments: ["-c", "sleep 30"])

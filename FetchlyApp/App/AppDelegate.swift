@@ -47,12 +47,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Without this, quitting (Cmd+Q or a kill) mid-download leaves the
-    /// yt-dlp/ffmpeg child process orphaned, still writing into the temp dir
-    /// indefinitely. `.terminateLater` holds the quit until `terminateAll()`
-    /// finishes, then replies to let AppKit actually terminate.
+    /// yt-dlp/ffmpeg child process orphaned, still writing into its work
+    /// folder indefinitely. `.terminateLater` holds the quit until
+    /// `shutdown()` has paused every download (at most a few seconds), then
+    /// replies to let AppKit actually terminate. The paused downloads and the
+    /// queue are in the database for the next launch.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
-            await AppServices.downloadManager.terminateAll()
+            await AppServices.downloadManager.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

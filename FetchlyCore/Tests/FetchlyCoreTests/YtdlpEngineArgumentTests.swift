@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FetchlyCore
 
-struct DownloadManagerArgumentTests {
+struct YtdlpEngineArgumentTests {
     private let tempDir = URL(fileURLWithPath: "/tmp/dkb-downloader/1")
 
     private func request(
@@ -20,7 +20,7 @@ struct DownloadManagerArgumentTests {
     }
 
     @Test func basicRequestHasNoOptionalFlags() {
-        let args = DownloadManager.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
 
         #expect(args.contains("-f"))
         #expect(args.contains("best"))
@@ -41,14 +41,14 @@ struct DownloadManagerArgumentTests {
             url: "--version", title: "t", formatSelector: "best",
             outputDir: "/tmp/out", outputFormat: "mp4"
         )
-        let args = DownloadManager.buildArguments(request: dashUrl, tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: dashUrl, tempDir: tempDir, ffmpegURL: nil)
 
         #expect(args.last == "--version")
         #expect(args.dropLast().last == "--", "the url must be preceded by an end-of-options separator")
     }
 
     @Test func embedMetadataAddsThumbnailChaptersAndSubs() {
-        let args = DownloadManager.buildArguments(request: request(embedMetadata: true), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(embedMetadata: true), tempDir: tempDir, ffmpegURL: nil)
 
         #expect(args.contains("--embed-thumbnail"))
         #expect(args.contains("--embed-chapters"))
@@ -60,7 +60,7 @@ struct DownloadManagerArgumentTests {
     }
 
     @Test func audioOnlyWithEmbedMetadataAddsRemuxFlags() {
-        let args = DownloadManager.buildArguments(request: request(embedMetadata: true, audioOnly: true), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(embedMetadata: true, audioOnly: true), tempDir: tempDir, ffmpegURL: nil)
 
         #expect(args.contains("-x"))
         let formatIndex = args.firstIndex(of: "--audio-format")
@@ -70,23 +70,23 @@ struct DownloadManagerArgumentTests {
     @Test func audioOnlyWithoutEmbedMetadataAddsNoRemuxFlags() {
         // Matches ytdlp.rs: the remux-for-thumbnail-embedding workaround only
         // applies when embed_metadata is also on.
-        let args = DownloadManager.buildArguments(request: request(audioOnly: true), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(audioOnly: true), tempDir: tempDir, ffmpegURL: nil)
         #expect(!args.contains("-x"))
     }
 
     @Test func cookiesBrowserIsPassedThrough() {
-        let args = DownloadManager.buildArguments(request: request(cookiesBrowser: "safari"), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(cookiesBrowser: "safari"), tempDir: tempDir, ffmpegURL: nil)
         let index = args.firstIndex(of: "--cookies-from-browser")
         #expect(index.map { args[$0 + 1] } == "safari")
     }
 
     @Test func emptyCookiesBrowserIsOmitted() {
-        let args = DownloadManager.buildArguments(request: request(cookiesBrowser: ""), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(cookiesBrowser: ""), tempDir: tempDir, ffmpegURL: nil)
         #expect(!args.contains("--cookies-from-browser"))
     }
 
     @Test func aria2cAddsExternalDownloaderFlags() {
-        let args = DownloadManager.buildArguments(request: request(useAria2c: true), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(useAria2c: true), tempDir: tempDir, ffmpegURL: nil)
         let index = args.firstIndex(of: "--external-downloader")
         #expect(index.map { args[$0 + 1] } == "aria2c")
         #expect(args.contains("--external-downloader-args"))
@@ -94,16 +94,16 @@ struct DownloadManagerArgumentTests {
 
     @Test func ffmpegLocationIsPassedWhenProvided() {
         let ffmpeg = URL(fileURLWithPath: "/opt/app/ffmpeg")
-        let args = DownloadManager.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: ffmpeg)
+        let args = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: ffmpeg)
         let index = args.firstIndex(of: "--ffmpeg-location")
         #expect(index.map { args[$0 + 1] } == "/opt/app/ffmpeg")
     }
 
     @Test func rateLimitIsPassedOnlyWhenSet() {
-        let capped = DownloadManager.buildArguments(request: request(rateLimit: "5M"), tempDir: tempDir, ffmpegURL: nil)
+        let capped = YtdlpEngine.buildArguments(request: request(rateLimit: "5M"), tempDir: tempDir, ffmpegURL: nil)
         #expect(capped.firstIndex(of: "--limit-rate").map { capped[$0 + 1] } == "5M")
 
-        let uncapped = DownloadManager.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
+        let uncapped = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
         #expect(!uncapped.contains("--limit-rate"))
     }
 
@@ -113,12 +113,12 @@ struct DownloadManagerArgumentTests {
     /// downloaded. The option is gone; this pins that it stays gone until
     /// ffprobe ships alongside ffmpeg.
     @Test func noSponsorBlockFlagIsEverPassed() {
-        let args = DownloadManager.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
         #expect(!args.contains { $0.hasPrefix("--sponsorblock") })
     }
 
     @Test func subtitleLanguagesAreConfigurable() {
-        let args = DownloadManager.buildArguments(
+        let args = YtdlpEngine.buildArguments(
             request: request(embedMetadata: true, subtitleLanguages: "ja,ko"), tempDir: tempDir, ffmpegURL: nil
         )
         #expect(args.firstIndex(of: "--sub-langs").map { args[$0 + 1] } == "ja,ko")
@@ -126,7 +126,7 @@ struct DownloadManagerArgumentTests {
 
     @Test func cookiesFileReplacesTheBrowserOption() {
         // yt-dlp refuses both at once, so they can never both appear.
-        let args = DownloadManager.buildArguments(
+        let args = YtdlpEngine.buildArguments(
             request: request(cookiesBrowser: "safari", cookiesFile: "/tmp/cookies.txt"),
             tempDir: tempDir, ffmpegURL: nil
         )
@@ -135,7 +135,7 @@ struct DownloadManagerArgumentTests {
     }
 
     @Test func cookiesFileIsOmittedWhenUnset() {
-        let args = DownloadManager.buildArguments(request: request(cookiesFile: ""), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(cookiesFile: ""), tempDir: tempDir, ffmpegURL: nil)
         #expect(!args.contains("--cookies"))
     }
 
@@ -145,7 +145,7 @@ struct DownloadManagerArgumentTests {
     /// working directory — verified against 2026.08.19, where they landed in
     /// the shell's cwd instead of beside the video.
     @Test func splitChaptersAnchorsItsOutputTemplateToTheTempDir() {
-        let args = DownloadManager.buildArguments(
+        let args = YtdlpEngine.buildArguments(
             request: request(splitChapters: true), tempDir: tempDir, ffmpegURL: nil
         )
         #expect(args.contains("--split-chapters"))
@@ -154,13 +154,13 @@ struct DownloadManagerArgumentTests {
     }
 
     @Test func splitChaptersFlagsAreAbsentByDefault() {
-        let args = DownloadManager.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
         #expect(!args.contains("--split-chapters"))
         #expect(!args.contains { $0.hasPrefix("chapter:") })
     }
 
     @Test func outputTemplateUsesTempDirAndTitleExtPattern() {
-        let args = DownloadManager.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
         let index = args.firstIndex(of: "-o")
         #expect(index.map { args[$0 + 1] } == "/tmp/dkb-downloader/1/%(title)s.%(ext)s")
     }

@@ -38,7 +38,7 @@ final class LibraryViewModel {
     /// yet, so it belongs in Queue rather than in history.
     func refresh() {
         guard let all = try? AppServices.downloadRepo.list() else { return }
-        records = all.filter { $0.status != .downloading && $0.status != .queued }
+        records = all.filter { !$0.status.isActive }
     }
 
     func refreshRecent() {

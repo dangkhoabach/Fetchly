@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import FetchlyCore
 
-struct DownloadManagerMoveTests {
+struct OutputPlacementTests {
     @Test func movesFileToOutputDirAndReturnsNewPath() throws {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -17,7 +17,7 @@ struct DownloadManagerMoveTests {
         let sourceFile = tempDir.appendingPathComponent("video.mp4")
         try "content".write(to: sourceFile, atomically: true, encoding: .utf8)
 
-        let moved = try DownloadManager.moveToOutputDir(tempPath: sourceFile.path, outputDir: outputDir.path)
+        let moved = try OutputPlacement.moveToOutputDir(tempPath: sourceFile.path, outputDir: outputDir.path)
 
         let expectedPath = outputDir.appendingPathComponent("video.mp4").path
         #expect(moved == expectedPath)
@@ -27,7 +27,7 @@ struct DownloadManagerMoveTests {
 
     @Test func throwsWhenSourceFileDoesNotExist() {
         #expect(throws: (any Error).self) {
-            try DownloadManager.moveToOutputDir(tempPath: "/nonexistent/video.mp4", outputDir: "/tmp")
+            try OutputPlacement.moveToOutputDir(tempPath: "/nonexistent/video.mp4", outputDir: "/tmp")
         }
     }
 
@@ -47,7 +47,7 @@ struct DownloadManagerMoveTests {
         let source = tempDir.appendingPathComponent("video.mp4")
         try "content".write(to: source, atomically: true, encoding: .utf8)
 
-        let moved = try DownloadManager.moveToOutputDir(tempPath: source.path, outputDir: outputDir.path)
+        let moved = try OutputPlacement.moveToOutputDir(tempPath: source.path, outputDir: outputDir.path)
 
         #expect(moved == outputDir.appendingPathComponent("video.mp4").path)
         #expect(fm.fileExists(atPath: moved))
@@ -66,7 +66,7 @@ struct DownloadManagerMoveTests {
         try "file".write(to: blocker, atomically: true, encoding: .utf8)
 
         let thrown = #expect(throws: (any Error).self) {
-            try DownloadManager.moveToOutputDir(tempPath: source.path, outputDir: blocker.appendingPathComponent("out").path)
+            try OutputPlacement.moveToOutputDir(tempPath: source.path, outputDir: blocker.appendingPathComponent("out").path)
         }
         #expect(thrown?.localizedDescription.isEmpty == false)
         #expect(fm.fileExists(atPath: source.path), "a failed move must leave the finished file where it was")
@@ -89,12 +89,12 @@ struct DownloadManagerMoveTests {
 
         let first = tempDir.appendingPathComponent("video.mp4")
         try "first".write(to: first, atomically: true, encoding: .utf8)
-        #expect(try DownloadManager.moveToOutputDir(tempPath: first.path, outputDir: outputDir.path)
+        #expect(try OutputPlacement.moveToOutputDir(tempPath: first.path, outputDir: outputDir.path)
             == outputDir.appendingPathComponent("video (1).mp4").path)
 
         let second = tempDir.appendingPathComponent("video.mp4")
         try "second".write(to: second, atomically: true, encoding: .utf8)
-        #expect(try DownloadManager.moveToOutputDir(tempPath: second.path, outputDir: outputDir.path)
+        #expect(try OutputPlacement.moveToOutputDir(tempPath: second.path, outputDir: outputDir.path)
             == outputDir.appendingPathComponent("video (2).mp4").path)
 
         // The pre-existing file must be left untouched by both moves.
@@ -116,7 +116,7 @@ struct DownloadManagerMoveTests {
         let source = tempDir.appendingPathComponent("video")
         try "new".write(to: source, atomically: true, encoding: .utf8)
 
-        #expect(try DownloadManager.moveToOutputDir(tempPath: source.path, outputDir: outputDir.path)
+        #expect(try OutputPlacement.moveToOutputDir(tempPath: source.path, outputDir: outputDir.path)
             == outputDir.appendingPathComponent("video (1)").path)
     }
 
@@ -140,7 +140,7 @@ struct DownloadManagerMoveTests {
         // Subdirectories aren't yt-dlp output; only regular files move.
         try fm.createDirectory(at: tempDir.appendingPathComponent("sub"), withIntermediateDirectories: true)
 
-        let moved = DownloadManager.moveLeftoverFiles(tempDir: tempDir, outputDir: outputDir.path)
+        let moved = OutputPlacement.moveLeftoverFiles(tempDir: tempDir, outputDir: outputDir.path)
 
         #expect(moved.count == 2)
         #expect(fm.fileExists(atPath: outputDir.appendingPathComponent("v - 001 Intro.mp4").path))
@@ -154,6 +154,6 @@ struct DownloadManagerMoveTests {
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempDir) }
 
-        #expect(DownloadManager.moveLeftoverFiles(tempDir: tempDir, outputDir: "/tmp").isEmpty)
+        #expect(OutputPlacement.moveLeftoverFiles(tempDir: tempDir, outputDir: "/tmp").isEmpty)
     }
 }

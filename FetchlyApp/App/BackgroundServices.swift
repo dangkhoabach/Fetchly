@@ -8,6 +8,8 @@ enum BackgroundServices {
     @MainActor
     static func start() {
         DownloadEventCenter.shared.start()
+        // Downloads still waiting when the app last quit start again.
+        Task { await AppServices.downloadManager.restore() }
 
         Task { await AppServices.channelWatcher.start() }
         Task {

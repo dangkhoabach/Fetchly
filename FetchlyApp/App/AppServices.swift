@@ -17,7 +17,8 @@ enum AppServices {
 
     static let downloadManager = DownloadManager(
         ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, downloadRepo: downloadRepo,
-        maxConcurrent: AppSettings.maxConcurrentDownloads()
+        maxConcurrent: AppSettings.maxConcurrentDownloads(),
+        partialsDirectory: AppDatabaseLocation.partialsDirectory()
     )
 
     static let channelWatcher = ChannelWatcher(

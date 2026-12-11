@@ -45,7 +45,7 @@ final class DownloadEventCenter {
             progressById[downloadId] = nil
             changeTick += 1
             notifyIfEnabled(titleKey: "notification.downloadError.title", downloadId: downloadId, route: "library")
-        case .canceled(let downloadId):
+        case .canceled(let downloadId), .paused(let downloadId):
             progressById[downloadId] = nil
             changeTick += 1
         }

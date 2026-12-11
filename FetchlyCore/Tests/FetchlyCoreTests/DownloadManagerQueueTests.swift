@@ -41,7 +41,7 @@ struct DownloadManagerQueueTests {
         #expect(try repo.status(id: third) == .queued, "the third must wait for a slot")
 
         await manager.cancel(downloadId: third)
-        await manager.terminateAll()
+        await manager.shutdown()
     }
 
     /// The row is inserted before the process is spawned, so a spawn that
@@ -69,7 +69,7 @@ struct DownloadManagerQueueTests {
             ytdlpURL: try fakeExecutable(script: "sleep 30"), ffmpegURL: nil, downloadRepo: repo, maxConcurrent: 1
         )
 
-        _ = try await manager.start(request("running"))
+        let running = try await manager.start(request("running"))
         let queued = try await manager.start(request("waiting"))
         #expect(try repo.status(id: queued) == .queued)
 
@@ -77,7 +77,7 @@ struct DownloadManagerQueueTests {
         #expect(try repo.status(id: queued) == .canceled)
 
         // Freeing the slot must not resurrect it.
-        await manager.terminateAll()
+        await manager.cancel(downloadId: running)
         try await Task.sleep(for: .milliseconds(600))
         #expect(try repo.status(id: queued) == .canceled)
     }
@@ -122,6 +122,6 @@ struct DownloadManagerQueueTests {
         await manager.setMaxConcurrent(2)
         #expect(try repo.status(id: waiting) == .downloading)
 
-        await manager.terminateAll()
+        await manager.shutdown()
     }
 }

@@ -1,16 +1,34 @@
 import Foundation
 import GRDB
 
-public enum DownloadStatus: String, Codable, Sendable {
-    /// Accepted but waiting for a slot — `DownloadManager` only runs
-    /// `maxConcurrent` downloads at a time. Stored as plain text like every
-    /// other status, so adding it needed no schema change; rows written by
-    /// older versions simply never carry it.
+public enum DownloadStatus: String, Codable, Sendable, CaseIterable {
+    /// Accepted and waiting for a slot. The queue lives in the database, so
+    /// a queued row starts by itself after the app opens again.
     case queued
     case downloading
+    /// Stopped with its work folder kept; Resume continues where it was.
+    case paused
+    /// Downloaded and being merged or post-processed.
+    case finishing
     case completed
     case error
     case canceled
+
+    /// Still the queue's business rather than history.
+    public var isActive: Bool {
+        switch self {
+        case .queued, .downloading, .paused, .finishing: return true
+        case .completed, .error, .canceled: return false
+        }
+    }
+
+    /// Statuses are plain text and later versions add more of them. One this
+    /// version doesn't know reads as an error instead of failing the whole
+    /// list, so opening the library after a downgrade still shows it.
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = DownloadStatus(rawValue: raw) ?? .error
+    }
 }
 
 public struct Download: Codable, Identifiable, Equatable, Sendable {
@@ -23,6 +41,12 @@ public struct Download: Codable, Identifiable, Equatable, Sendable {
     public var status: DownloadStatus
     public var errorMessage: String?
     public var createdAt: Date
+    public var kind: DownloadKind
+    /// Order in the queue; new rows go to the end.
+    public var position: Int64
+    /// Higher starts first.
+    public var priority: Int
+    public var completedAt: Date?
 
     public init(
         id: Int64? = nil,
@@ -33,7 +57,11 @@ public struct Download: Codable, Identifiable, Equatable, Sendable {
         outputPath: String? = nil,
         status: DownloadStatus = .downloading,
         errorMessage: String? = nil,
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        kind: DownloadKind = .media,
+        position: Int64 = 0,
+        priority: Int = 0,
+        completedAt: Date? = nil
     ) {
         self.id = id
         self.url = url
@@ -44,6 +72,10 @@ public struct Download: Codable, Identifiable, Equatable, Sendable {
         self.status = status
         self.errorMessage = errorMessage
         self.createdAt = createdAt
+        self.kind = kind
+        self.position = position
+        self.priority = priority
+        self.completedAt = completedAt
     }
 }
 
@@ -58,6 +90,8 @@ extension Download: FetchableRecord, MutablePersistableRecord {
         case status
         case errorMessage = "error_message"
         case createdAt = "created_at"
+        case kind, position, priority
+        case completedAt = "completed_at"
     }
 
     public mutating func didInsert(_ inserted: InsertionSuccess) {

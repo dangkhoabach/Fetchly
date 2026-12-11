@@ -7,7 +7,8 @@ private func statusLabel(_ status: DownloadStatus) -> String {
     // Queued rows are filtered out of this list (they live in Queue until
     // they start), but the switch still has to cover the case.
     case .queued: return t("queue.waiting")
-    case .downloading: return t("library.status.downloading")
+    case .paused: return t("queue.paused")
+    case .downloading, .finishing: return t("library.status.downloading")
     case .completed: return t("library.status.completed")
     case .error: return t("library.status.error")
     case .canceled: return t("library.status.canceled")
@@ -16,8 +17,8 @@ private func statusLabel(_ status: DownloadStatus) -> String {
 
 private func statusColor(_ status: DownloadStatus) -> Color {
     switch status {
-    case .queued: return .secondary
-    case .downloading: return .secondary
+    case .queued, .paused: return .secondary
+    case .downloading, .finishing: return .secondary
     case .completed: return .green
     case .error: return .red
     case .canceled: return .secondary

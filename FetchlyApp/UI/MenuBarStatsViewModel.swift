@@ -14,7 +14,7 @@ public final class MenuBarStatsViewModel {
     public static let shared = MenuBarStatsViewModel()
 
     public private(set) var activeDownloadCount = 0
-    /// Downloading first, then waiting for a slot, as the queue shows them.
+    /// Downloading first, then waiting for a slot, then paused.
     public private(set) var activeDownloads: [Download] = []
     private var loopTask: Task<Void, Never>?
 
@@ -33,13 +33,17 @@ public final class MenuBarStatsViewModel {
     public func refresh() {
         let repo = DownloadRepository(dbQueue: AppDatabase.shared.dbQueue)
         let all = (try? repo.list()) ?? []
-        activeDownloadCount = all.filter { $0.status == .downloading }.count
+        activeDownloadCount = all.filter { $0.status == .downloading || $0.status == .finishing }.count
         let active = Self.active(in: all)
         if active != activeDownloads { activeDownloads = active }
     }
 
-    /// What the menu bar panel lists: downloading, then queued.
+    /// What the menu bar panel lists: downloading, then queued, then paused,
+    /// each in queue order.
     nonisolated static func active(in downloads: [Download]) -> [Download] {
-        downloads.filter { $0.status == .downloading } + downloads.filter { $0.status == .queued }
+        let ordered = QueueViewModel.ordered(downloads.filter(\.status.isActive))
+        return ordered.filter { $0.status == .downloading || $0.status == .finishing }
+            + ordered.filter { $0.status == .queued }
+            + ordered.filter { $0.status == .paused }
     }
 }
