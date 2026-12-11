@@ -45,22 +45,29 @@ final class LibraryViewModel {
         recentLinks = (try? AppServices.urlHistoryRepo.list()) ?? recentLinks
     }
 
+    /// A failed file download keeps its part file for Retry; deleting the
+    /// row removes that too, whatever `deleteFile` says.
     func delete(_ id: Int64, deleteFile: Bool) {
-        do {
-            if deleteFile, let path = try AppServices.downloadRepo.outputPath(id: id) {
-                try? FileManager.default.removeItem(atPath: path)
+        Task {
+            await AppServices.downloadManager.discardData(downloadId: id)
+            do {
+                if deleteFile, let path = try AppServices.downloadRepo.outputPath(id: id) {
+                    try? FileManager.default.removeItem(atPath: path)
+                }
+                try AppServices.downloadRepo.delete(id: id)
+                refresh()
+            } catch {
+                errorMessage = "\(t("library.deleteError")): \(error)"
             }
-            try AppServices.downloadRepo.delete(id: id)
-            refresh()
-        } catch {
-            errorMessage = "\(t("library.deleteError")): \(error)"
         }
     }
 
-    /// Re-runs a download that failed or was cancelled, reusing the url,
-    /// format selector and output folder already on the row.
+    /// Re-runs a download that failed or was cancelled. A row that kept its
+    /// request goes back in the queue as it was, and a file download goes on
+    /// from its part file. An older row is started again as a new download,
+    /// reusing the url, format selector and output folder already on it.
     ///
-    /// The rest of the options (output format, metadata embedding, cookies,
+    /// For those older rows the rest of the options (output format, metadata embedding, cookies,
     /// aria2c) aren't stored per download, so this takes them from the current
     /// settings. That only differs from the original run if those settings
     /// changed since — with one narrow exception worth knowing about: an
@@ -71,6 +78,11 @@ final class LibraryViewModel {
     /// per-download choice made on Home, not a stored setting.
     func retry(_ record: Download) {
         Task {
+            if let id = record.id, await AppServices.downloadManager.retry(downloadId: id) {
+                refresh()
+                AppNavigationState.shared.selectedSection = .queue
+                return
+            }
             let request = StartDownloadRequest(
                 url: record.url,
                 title: record.title,

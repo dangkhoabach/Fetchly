@@ -26,13 +26,32 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
     public var subtitleLanguages: String
     /// Writes one extra file per chapter alongside the full video.
     public var splitChapters: Bool
+    /// File downloads: the name to save under; nil lets the server's answer
+    /// decide.
+    public var fileName: String?
+    /// File downloads: extra request headers such as Referer or Cookie.
+    public var headers: [String: String]?
+    /// File downloads: connections for this file; nil uses the default.
+    public var connections: Int?
+    /// File downloads: the page the link was found on, kept as "Where from".
+    public var referrer: String?
+    /// File downloads: a hash to check the finished file against, such as
+    /// "sha256:<hex>" (see `Checksum`).
+    public var checksum: String?
 
     public init(
         url: String, title: String, formatSelector: String, outputDir: String, outputFormat: String,
         embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil, useAria2c: Bool = false,
         rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
-        cookiesFile: String? = nil, splitChapters: Bool = false
+        cookiesFile: String? = nil, splitChapters: Bool = false,
+        fileName: String? = nil, headers: [String: String]? = nil, connections: Int? = nil, referrer: String? = nil,
+        checksum: String? = nil
     ) {
+        self.checksum = checksum
+        self.fileName = fileName
+        self.headers = headers
+        self.connections = connections
+        self.referrer = referrer
         self.url = url
         self.title = title
         self.formatSelector = formatSelector
@@ -70,6 +89,7 @@ public enum DownloadEvent: Sendable, Equatable {
 public actor DownloadManager {
     private let downloadRepo: DownloadRepository
     private let mediaEngine: YtdlpEngine
+    private let httpEngine: HTTPEngine
     private let partialsDirectory: URL
     private var maxConcurrent: Int
     private var running: [Int64: DownloadKind] = [:]
@@ -79,17 +99,26 @@ public actor DownloadManager {
     public nonisolated let events: AsyncStream<DownloadEvent>
     private let eventsContinuation: AsyncStream<DownloadEvent>.Continuation
 
-    /// - Parameter partialsDirectory: where each download's work folder is
-    ///   created, one per row id. The app passes a folder in Application
-    ///   Support, which macOS doesn't clear, so a paused download keeps its
-    ///   data across restarts.
+    /// - Parameters:
+    ///   - partialsDirectory: where each media download's work folder is
+    ///     created, one per row id. The app passes a folder in Application
+    ///     Support, which macOS doesn't clear, so a paused download keeps its
+    ///     data across restarts. File downloads keep their part file next to
+    ///     the destination instead.
+    ///   - userAgent: what file downloads send as `User-Agent`.
+    ///   - httpConnections: connections per file download; nil adjusts them.
     public init(
         ytdlpURL: URL, ffmpegURL: URL?, downloadRepo: DownloadRepository, maxConcurrent: Int = 3,
         partialsDirectory: URL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("dkb-downloader", isDirectory: true)
+            .appendingPathComponent("dkb-downloader", isDirectory: true),
+        userAgent: String = "Fetchly (Macintosh; macOS)", httpConnections: Int? = nil,
+        httpCredentials: (any HTTPCredentialProvider)? = nil
     ) {
         self.downloadRepo = downloadRepo
         self.mediaEngine = YtdlpEngine(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL)
+        self.httpEngine = HTTPEngine(
+            store: downloadRepo, userAgent: userAgent, connections: httpConnections, credentials: httpCredentials
+        )
         self.partialsDirectory = partialsDirectory
         self.maxConcurrent = max(1, maxConcurrent)
         var continuation: AsyncStream<DownloadEvent>.Continuation!
@@ -97,20 +126,47 @@ public actor DownloadManager {
         self.eventsContinuation = continuation
         try? downloadRepo.reconcileInterrupted()
 
-        let engineEvents = mediaEngine.events
-        Task { [weak self] in
-            for await event in engineEvents {
-                guard let self else { return }
-                await self.handle(event)
+        for engineEvents in [mediaEngine.events, httpEngine.events] {
+            Task { [weak self] in
+                for await event in engineEvents {
+                    guard let self else { return }
+                    await self.handle(event)
+                }
             }
         }
+    }
+
+    private func engine(for kind: DownloadKind) -> any DownloadEngine {
+        switch kind {
+        case .http: return httpEngine
+        case .media, .torrent: return mediaEngine
+        }
+    }
+
+    /// Bytes per second over all file downloads; nil for no limit. Media
+    /// downloads keep yt-dlp's own `--limit-rate`.
+    public func setSpeedLimit(_ bytesPerSecond: Int64?) async {
+        await httpEngine.setSpeedLimit(bytesPerSecond)
     }
 
     /// Called once at launch: removes work folders no row needs any more,
     /// then starts what was waiting when the app last quit.
     public func restore() async {
         removeOrphanedWorkDirs()
+        await httpEngine.startWatchingNetwork()
         await admit()
+    }
+
+    /// Before the Mac sleeps: file downloads store their progress, so a
+    /// wake that never comes loses nothing.
+    public func systemWillSleep() async {
+        await httpEngine.checkpointAll()
+    }
+
+    /// After a wake the old connections are usually dead; file downloads
+    /// open them again from where they were.
+    public func systemDidWake() async {
+        await httpEngine.networkChanged()
     }
 
     /// Raising the limit immediately admits whatever is already waiting;
@@ -127,7 +183,15 @@ public actor DownloadManager {
     /// couldn't; the row is then marked as failed.
     @discardableResult
     public func start(_ request: StartDownloadRequest) async throws -> Int64 {
-        let downloadId = try downloadRepo.insertQueued(request: request, kind: .media, engine: "ytdlp")
+        try await start(request, kind: .media)
+    }
+
+    /// `kind` picks the engine: `.http` for a file fetched straight from its
+    /// URL, `.media` for a page yt-dlp reads.
+    @discardableResult
+    public func start(_ request: StartDownloadRequest, kind: DownloadKind) async throws -> Int64 {
+        let engineName = kind == .http ? "http" : "ytdlp"
+        let downloadId = try downloadRepo.insertQueued(request: request, kind: kind, engine: engineName)
         if let error = await admit(reportingFailuresExcept: downloadId)[downloadId] {
             throw error
         }
@@ -138,8 +202,8 @@ public actor DownloadManager {
     /// paused. Queued: it is held back until resumed.
     @discardableResult
     public func pause(downloadId: Int64) async -> Bool {
-        if running[downloadId] != nil {
-            await mediaEngine.pause(id: downloadId)
+        if let kind = running[downloadId] {
+            await engine(for: kind).pause(id: downloadId)
             return true
         }
         guard (try? downloadRepo.status(id: downloadId)) == .queued else { return false }
@@ -158,17 +222,40 @@ public actor DownloadManager {
         return true
     }
 
+    /// Queues a failed or cancelled download again on the same row, behind
+    /// what is already waiting. A failed file download continues from its
+    /// part file when the server still has the same file. Rows from before
+    /// the queue was kept have no request and can't.
+    @discardableResult
+    public func retry(downloadId: Int64) async -> Bool {
+        guard let status = try? downloadRepo.status(id: downloadId), status == .error || status == .canceled,
+              (try? downloadRepo.request(id: downloadId)) != nil,
+              (try? downloadRepo.requeue(id: downloadId)) != nil
+        else { return false }
+        await admit()
+        return true
+    }
+
     public func cancel(downloadId: Int64) async {
-        if running[downloadId] != nil {
-            await mediaEngine.cancel(id: downloadId, deleteData: true)
+        if let kind = running[downloadId] {
+            await engine(for: kind).cancel(id: downloadId, deleteData: true)
             return
         }
         // Not running: nothing to stop, so the row and its data go at once, or
         // a queued row would start later as if it had never been cancelled.
         guard let status = try? downloadRepo.status(id: downloadId), status.isActive else { return }
         try? downloadRepo.setStatus(id: downloadId, status: .canceled)
-        try? FileManager.default.removeItem(at: workDir(for: downloadId))
+        await discardData(downloadId: downloadId)
         eventsContinuation.yield(.canceled(downloadId: downloadId))
+    }
+
+    /// Removes what an unfinished download left on disk: a media download's
+    /// work folder, a file download's part file. For a row about to be
+    /// deleted from the library, or one that won't be retried.
+    public func discardData(downloadId: Int64) async {
+        guard running[downloadId] == nil else { return }
+        try? FileManager.default.removeItem(at: workDir(for: downloadId))
+        await httpEngine.discard(id: downloadId)
     }
 
     /// Called when the app quits. Pauses everything running so no yt-dlp or
@@ -178,8 +265,8 @@ public actor DownloadManager {
     /// too. Queued rows stay queued.
     public func shutdown(timeout: Duration = .seconds(3)) async {
         isShuttingDown = true
-        for id in running.keys {
-            await mediaEngine.pause(id: id)
+        for (id, kind) in running {
+            await engine(for: kind).pause(id: id)
         }
         let deadline = ContinuousClock.now + timeout
         while !running.isEmpty, ContinuousClock.now < deadline {
@@ -188,7 +275,8 @@ public actor DownloadManager {
     }
 
     public func snapshot(downloadId: Int64) async -> TransferSnapshot? {
-        await mediaEngine.snapshot(id: downloadId)
+        guard let kind = running[downloadId] else { return nil }
+        return await engine(for: kind).snapshot(id: downloadId)
     }
 
     // MARK: - Queue
@@ -210,20 +298,24 @@ public actor DownloadManager {
         let ids = QueueCoordinator.admissions(
             candidates: candidates, running: runningByKind, limits: .init(global: maxConcurrent)
         )
+        let kinds = Dictionary(candidates.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
         for id in ids {
+            let kind = kinds[id] ?? .media
             let dir = workDir(for: id)
-            running[id] = .media
+            running[id] = kind
             try? downloadRepo.setStatus(id: id, status: .downloading)
             do {
                 guard let request = try downloadRepo.request(id: id) else {
                     throw CocoaError(.coderValueNotFound)
                 }
-                try? downloadRepo.setWorkDir(id: id, workDir: dir.path)
-                try await mediaEngine.start(DownloadJob(id: id, request: request, workDir: dir))
+                // A file download's `work_dir` holds its part file's path,
+                // which the HTTP engine records itself.
+                if kind == .media { try? downloadRepo.setWorkDir(id: id, workDir: dir.path) }
+                try await engine(for: kind).start(DownloadJob(id: id, request: request, workDir: dir))
             } catch {
                 running[id] = nil
-                try? downloadRepo.setStatus(id: id, status: .error, errorMessage: "\(error)")
-                try? FileManager.default.removeItem(at: dir)
+                try? downloadRepo.setStatus(id: id, status: .error, errorMessage: HTTPTransfer.message(for: error))
+                if kind == .media { try? FileManager.default.removeItem(at: dir) }
                 failures[id] = error
                 if id != silentId {
                     eventsContinuation.yield(.failed(downloadId: id, message: "\(error)"))

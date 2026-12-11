@@ -34,12 +34,19 @@ public struct TransferSnapshot: Sendable, Equatable {
     public var downloadedBytes: Int64?
     public var totalBytes: Int64?
     public var connections: Int
+    /// False for a file download that a pause or a failure would start over
+    /// (the server doesn't serve ranges); nil when not known yet.
+    public var canResume: Bool?
 
-    public init(progress: DownloadProgress? = nil, downloadedBytes: Int64? = nil, totalBytes: Int64? = nil, connections: Int) {
+    public init(
+        progress: DownloadProgress? = nil, downloadedBytes: Int64? = nil, totalBytes: Int64? = nil, connections: Int,
+        canResume: Bool? = nil
+    ) {
         self.progress = progress
         self.downloadedBytes = downloadedBytes
         self.totalBytes = totalBytes
         self.connections = connections
+        self.canResume = canResume
     }
 }
 

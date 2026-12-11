@@ -63,6 +63,18 @@ struct DownloadRepositoryTests {
         #expect(try repo.queuedCandidates() == [.init(id: id, kind: .media, position: 1)])
     }
 
+    @Test func aRequeuedRowWaitsBehindTheQueue() throws {
+        let repo = try makeRepo()
+        let failed = try repo.insertQueued(request: request("a"), kind: .http, engine: "http")
+        try repo.setStatus(id: failed, status: .error, errorMessage: "HTTP 500")
+        let waiting = try repo.insertQueued(request: request("b"), kind: .http, engine: "http")
+
+        try repo.requeue(id: failed)
+
+        #expect(try repo.queuedCandidates().map(\.id) == [waiting, failed])
+        #expect(try repo.list().first { $0.id == failed }?.errorMessage == nil)
+    }
+
     @Test func rowsWithoutARequestAreNeverCandidates() throws {
         let repo = try makeRepo()
         let id = try repo.insert(url: "u", title: "t", formatSelector: "best", outputDir: "/tmp")

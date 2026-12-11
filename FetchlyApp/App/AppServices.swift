@@ -18,8 +18,15 @@ enum AppServices {
     static let downloadManager = DownloadManager(
         ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, downloadRepo: downloadRepo,
         maxConcurrent: AppSettings.maxConcurrentDownloads(),
-        partialsDirectory: AppDatabaseLocation.partialsDirectory()
+        partialsDirectory: AppDatabaseLocation.partialsDirectory(),
+        userAgent: userAgent, httpCredentials: KeychainHTTPCredentials()
     )
+
+    /// Sent with file downloads, so a server's logs show which app asked.
+    static var userAgent: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        return "Fetchly/\(version) (Macintosh; macOS)"
+    }
 
     static let channelWatcher = ChannelWatcher(
         playlistDumper: ytdlpClient, channelRepo: watchedChannelRepo, downloadStarter: downloadManager

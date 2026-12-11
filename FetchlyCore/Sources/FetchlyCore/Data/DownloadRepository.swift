@@ -99,6 +99,21 @@ public struct DownloadRepository: Sendable {
         }
     }
 
+    /// Puts a finished-badly row back in the queue, behind everything
+    /// already waiting, as if it had just been added.
+    public func requeue(id: Int64) throws {
+        try dbQueue.write { db in
+            try db.execute(
+                sql: """
+                UPDATE downloads SET status = ?, error_message = NULL,
+                    position = (SELECT COALESCE(MAX(position), 0) + 1 FROM downloads)
+                WHERE id = ?
+                """,
+                arguments: [DownloadStatus.queued.rawValue, id]
+            )
+        }
+    }
+
     public func setWorkDir(id: Int64, workDir: String) throws {
         try dbQueue.write { db in
             try db.execute(sql: "UPDATE downloads SET work_dir = ? WHERE id = ?", arguments: [workDir, id])

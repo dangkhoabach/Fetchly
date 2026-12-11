@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		29CF30C2FD6CC280EECDB574 /* KeychainHTTPCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB6DA5C16DB7D6FD76FBD86F /* KeychainHTTPCredentials.swift */; };
 		7784A6064FA4674F55B3785D /* LegacyBundleName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 411FF8279F530FDFDC79D027 /* LegacyBundleName.swift */; };
 		180C67DAF4E6718C90460069 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 394CF4045AA78118EEBF638E /* Localization.swift */; };
 		1CD1595D572D7661A81CD73E /* MenuBarPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127E9939FB47E376C4183946 /* MenuBarPanelView.swift */; };
@@ -47,6 +48,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		FB6DA5C16DB7D6FD76FBD86F /* KeychainHTTPCredentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHTTPCredentials.swift; sourceTree = "<group>"; };
 		411FF8279F530FDFDC79D027 /* LegacyBundleName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyBundleName.swift; sourceTree = "<group>"; };
 		04489591DD8D889C118E7EBB /* AppServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppServices.swift; sourceTree = "<group>"; };
 		127E9939FB47E376C4183946 /* MenuBarPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPanelView.swift; sourceTree = "<group>"; };
@@ -231,6 +233,7 @@
 		E2C1D3857CBFCCF451E8776A /* App */ = {
 			isa = PBXGroup;
 			children = (
+				FB6DA5C16DB7D6FD76FBD86F /* KeychainHTTPCredentials.swift */,
 				411FF8279F530FDFDC79D027 /* LegacyBundleName.swift */,
 				1E8470DA649B88152D287864 /* AppDatabase+Shared.swift */,
 				89DEED8D5C3439EEAFABF040 /* AppDelegate.swift */,
@@ -352,6 +355,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				29CF30C2FD6CC280EECDB574 /* KeychainHTTPCredentials.swift in Sources */,
 				7784A6064FA4674F55B3785D /* LegacyBundleName.swift in Sources */,
 				70E4BE52338BC128E776F811 /* AppDatabase+Shared.swift in Sources */,
 				307F942945EFEEC16F3FF051 /* AppDatabaseLocation.swift in Sources */,

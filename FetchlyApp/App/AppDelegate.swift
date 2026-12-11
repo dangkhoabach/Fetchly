@@ -17,6 +17,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         BackgroundServices.start()
         _ = AppUpdater.shared // starts Sparkle's check-on-launch loop
         presentDatabaseRecoveryAlertIfNeeded()
+        observeSleepAndWake()
+    }
+
+    /// File downloads store their progress before the Mac sleeps and open
+    /// their connections again after it wakes, when the old ones are dead.
+    private func observeSleepAndWake() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) { _ in
+            Task { await AppServices.downloadManager.systemWillSleep() }
+        }
+        center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { _ in
+            Task { await AppServices.downloadManager.systemDidWake() }
+        }
     }
 
     /// The database file couldn't be opened this launch and had to be
