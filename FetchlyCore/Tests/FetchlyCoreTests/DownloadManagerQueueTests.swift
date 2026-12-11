@@ -10,7 +10,8 @@ struct DownloadManagerQueueTests {
     /// slot occupied; `exit 0` frees it immediately.
     private func fakeExecutable(script: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("fake-ytdlp-\(UUID().uuidString)")
-        try "#!/bin/sh\n\(script)\n".write(to: url, atomically: true, encoding: .utf8)
+        // Resolving fails, so the job goes to yt-dlp itself, as these tests expect.
+        try "#!/bin/sh\n\(refuseResolving)\n\(script)\n".write(to: url, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         return url
     }

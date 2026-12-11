@@ -15,7 +15,9 @@ struct DownloadManagerPersistenceTests {
     private func fakeExecutable(runsFile: URL? = nil, script: String = "sleep 30") throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("fake-ytdlp-\(UUID().uuidString)")
         let record = runsFile.map { "echo run >> '\($0.path)'\n" } ?? ""
-        try "#!/bin/sh\n\(record)\(script)\n".write(to: url, atomically: true, encoding: .utf8)
+        // Resolving fails before it is recorded, so the job goes to yt-dlp
+        // itself and each recorded run is one yt-dlp download.
+        try "#!/bin/sh\n\(refuseResolving)\n\(record)\(script)\n".write(to: url, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         return url
     }
@@ -100,8 +102,9 @@ struct DownloadManagerPersistenceTests {
         let id = try await manager.start(request("big file"))
         let workDir = await manager.workDir(for: id)
         let partial = workDir.appendingPathComponent("big file.mp4.part")
-        try Data("half".utf8).write(to: partial)
         try await waitUntil { runs(runsFile) == 1 }
+        // What yt-dlp would have written by now.
+        try Data("half".utf8).write(to: partial)
 
         #expect(await manager.pause(downloadId: id))
         try await waitUntil { try repo.status(id: id) == .paused }

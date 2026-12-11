@@ -67,8 +67,8 @@ final class LibraryViewModel {
     /// from its part file. An older row is started again as a new download,
     /// reusing the url, format selector and output folder already on it.
     ///
-    /// For those older rows the rest of the options (output format, metadata embedding, cookies,
-    /// aria2c) aren't stored per download, so this takes them from the current
+    /// For those older rows the rest of the options (output format, metadata
+    /// embedding, cookies) aren't stored per download, so this takes them from the current
     /// settings. That only differs from the original run if those settings
     /// changed since — with one narrow exception worth knowing about: an
     /// audio-only download retried this way doesn't get the remux-for-
@@ -91,7 +91,6 @@ final class LibraryViewModel {
                 outputFormat: AppSettings.outputFormat(),
                 embedMetadata: AppSettings.embedMetadata(),
                 cookiesBrowser: AppSettings.cookiesBrowser(),
-                useAria2c: AppSettings.useAria2c(),
                 rateLimit: AppSettings.rateLimit(),
                 subtitleLanguages: AppSettings.subtitleLanguages(),
                 cookiesFile: AppSettings.cookiesFile()

@@ -32,6 +32,8 @@ final class TestHTTPServer: @unchecked Sendable {
         var redirect = true
         /// Requests without this Basic `Authorization` get 401.
         var basicAuth: (user: String, password: String)?
+        /// These paths answer 403, like a signed link that expired.
+        var forbiddenPaths: Set<String> = []
     }
 
     struct Recorded: Sendable {
@@ -159,6 +161,10 @@ final class TestHTTPServer: @unchecked Sendable {
                 send(status: "401 Unauthorized", headers: ["WWW-Authenticate": "Basic realm=\"files\"", "Content-Length": "0"], body: Data(), on: connection)
                 return
             }
+        }
+        if behavior.forbiddenPaths.contains(path) {
+            send(status: "403 Forbidden", headers: ["Content-Length": "0"], body: Data(), on: connection)
+            return
         }
         if path == "/redirect", behavior.redirect {
             send(status: "302 Found", headers: ["Location": "/file", "Content-Length": "0"], body: Data(), on: connection)

@@ -18,7 +18,6 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
     /// exported file are two ways of doing the same thing, and passing both
     /// to yt-dlp is an error.
     public var cookiesFile: String?
-    public var useAria2c: Bool
     /// A yt-dlp rate string such as "5M"; `nil` means no cap.
     public var rateLimit: String?
     /// Comma-separated languages for `--sub-langs`. Only consulted when
@@ -41,7 +40,7 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
 
     public init(
         url: String, title: String, formatSelector: String, outputDir: String, outputFormat: String,
-        embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil, useAria2c: Bool = false,
+        embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil,
         rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
         cookiesFile: String? = nil, splitChapters: Bool = false,
         fileName: String? = nil, headers: [String: String]? = nil, connections: Int? = nil, referrer: String? = nil,
@@ -60,7 +59,6 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
         self.embedMetadata = embedMetadata
         self.audioOnly = audioOnly
         self.cookiesBrowser = cookiesBrowser
-        self.useAria2c = useAria2c
         self.rateLimit = rateLimit
         self.subtitleLanguages = subtitleLanguages
         self.cookiesFile = cookiesFile
@@ -88,7 +86,7 @@ public enum DownloadEvent: Sendable, Equatable {
 /// interleaves at a suspension point never admits the same row twice.
 public actor DownloadManager {
     private let downloadRepo: DownloadRepository
-    private let mediaEngine: YtdlpEngine
+    private let mediaEngine: MediaPipeline
     private let httpEngine: HTTPEngine
     private let partialsDirectory: URL
     private var maxConcurrent: Int
@@ -115,10 +113,11 @@ public actor DownloadManager {
         httpCredentials: (any HTTPCredentialProvider)? = nil
     ) {
         self.downloadRepo = downloadRepo
-        self.mediaEngine = YtdlpEngine(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL)
-        self.httpEngine = HTTPEngine(
+        let httpEngine = HTTPEngine(
             store: downloadRepo, userAgent: userAgent, connections: httpConnections, credentials: httpCredentials
         )
+        self.httpEngine = httpEngine
+        self.mediaEngine = MediaPipeline(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, http: httpEngine)
         self.partialsDirectory = partialsDirectory
         self.maxConcurrent = max(1, maxConcurrent)
         var continuation: AsyncStream<DownloadEvent>.Continuation!
@@ -143,8 +142,9 @@ public actor DownloadManager {
         }
     }
 
-    /// Bytes per second over all file downloads; nil for no limit. Media
-    /// downloads keep yt-dlp's own `--limit-rate`.
+    /// Bytes per second over everything the HTTP engine fetches, media
+    /// formats included; nil for no limit. A media download yt-dlp fetches
+    /// itself keeps its own `--limit-rate`.
     public func setSpeedLimit(_ bytesPerSecond: Int64?) async {
         await httpEngine.setSpeedLimit(bytesPerSecond)
     }
@@ -329,6 +329,9 @@ public actor DownloadManager {
         switch event {
         case .progress(let id, let progress):
             eventsContinuation.yield(.progress(downloadId: id, progress: progress))
+            return
+        case .finishing(let id):
+            try? downloadRepo.setStatus(id: id, status: .finishing)
             return
         case .completed(let id, let outputPath):
             running[id] = nil

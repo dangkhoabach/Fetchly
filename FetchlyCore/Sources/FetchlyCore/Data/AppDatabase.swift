@@ -92,11 +92,19 @@ public struct AppDatabase: Sendable {
                 ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE downloads ADD COLUMN source_page_url TEXT;
                 ALTER TABLE downloads ADD COLUMN work_dir TEXT;
-                ALTER TABLE downloads ADD COLUMN etag TEXT;
-                ALTER TABLE downloads ADD COLUMN last_modified TEXT;
                 ALTER TABLE downloads ADD COLUMN completed_at TEXT;
                 UPDATE downloads SET position = id;
                 CREATE INDEX downloads_by_queue ON downloads(status, priority, position);
+
+                CREATE TABLE download_parts (
+                    download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,
+                    part INTEGER NOT NULL,
+                    path TEXT NOT NULL,
+                    total INTEGER,
+                    etag TEXT,
+                    last_modified TEXT,
+                    PRIMARY KEY (download_id, part)
+                );
 
                 CREATE TABLE download_segments (
                     download_id INTEGER NOT NULL REFERENCES downloads(id) ON DELETE CASCADE,

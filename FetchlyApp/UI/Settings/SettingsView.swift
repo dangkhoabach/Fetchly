@@ -18,7 +18,6 @@ struct SettingsView: View {
     @AppStorage("dkb-downloader:embedMetadata") private var embedMetadata = false
     @AppStorage("dkb-downloader:cookiesBrowser") private var cookiesBrowser = "none"
     @AppStorage("dkb-downloader:cookiesFile") private var cookiesFile = ""
-    @AppStorage("dkb-downloader:useAria2c") private var useAria2c = false
     @AppStorage("dkb-downloader:maxConcurrentDownloads") private var maxConcurrentDownloads = 3
     @AppStorage("dkb-downloader:clipboardSuggestions") private var clipboardSuggestions = true
     @AppStorage("dkb-downloader:rateLimitMBs") private var rateLimitMBs = 0
@@ -92,8 +91,6 @@ struct SettingsView: View {
                 TextField(t("settings.subtitleLanguages"), text: $subtitleLanguages)
                     .disabled(!embedMetadata)
                 Text(t("settings.subtitleLanguagesHint")).font(.caption).foregroundStyle(.secondary)
-                Toggle(t("settings.useAria2c"), isOn: $useAria2c)
-                Text(t("settings.useAria2cHint")).font(.caption).foregroundStyle(.secondary)
                 // An exported file wins over the browser picker (yt-dlp
                 // refuses both at once), so the picker is disabled rather
                 // than left looking as though it still applies.

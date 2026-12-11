@@ -49,8 +49,8 @@ public final class ProcessRunner: @unchecked Sendable {
 
     // A real installed .app launched from Finder/Dock/Spotlight has no shell
     // login PATH — it only inherits launchd's minimal default, which doesn't
-    // include Homebrew's bin dirs. yt-dlp itself (and its aria2c child
-    // process, spawned as a bare command name) relies on PATH to find
+    // include Homebrew's bin dirs. yt-dlp itself (and any child
+    // process it spawns by a bare command name) relies on PATH to find
     // Homebrew-installed tools, so append the common Homebrew/local prefixes
     // here rather than leaving this to fail silently in a packaged build
     // while working fine when launched from Xcode/Terminal (which do inherit

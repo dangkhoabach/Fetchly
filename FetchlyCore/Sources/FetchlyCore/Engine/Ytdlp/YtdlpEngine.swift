@@ -35,9 +35,23 @@ public actor YtdlpEngine: DownloadEngine {
         self.eventsContinuation = continuation
     }
 
+    /// Finishing a download whose formats are already in the work folder:
+    /// yt-dlp reads the info it resolved earlier instead of the page, finds
+    /// the files under the names it expects, and only merges and
+    /// post-processes.
+    struct Finishing: Sendable, Equatable {
+        var infoJSON: URL
+        /// Exactly the formats resolved, such as "398+251".
+        var formatId: String
+    }
+
     public func start(_ job: DownloadJob) throws {
+        try start(job, finishing: nil)
+    }
+
+    func start(_ job: DownloadJob, finishing: Finishing?) throws {
         try FileManager.default.createDirectory(at: job.workDir, withIntermediateDirectories: true)
-        let args = Self.buildArguments(request: job.request, tempDir: job.workDir, ffmpegURL: ffmpegURL)
+        let args = Self.buildArguments(request: job.request, tempDir: job.workDir, ffmpegURL: ffmpegURL, finishing: finishing)
         let runner = try ProcessRunner(executableURL: ytdlpURL, arguments: args)
         runners[job.id] = runner
         Task { await self.observe(runner: runner, job: job) }
@@ -148,9 +162,11 @@ public actor YtdlpEngine: DownloadEngine {
     /// order-preserving so it can be unit-tested for every option
     /// combination without spawning anything. Mirrors
     /// `ytdlp.rs::start_download`'s argument construction flag-for-flag.
-    static func buildArguments(request: StartDownloadRequest, tempDir: URL, ffmpegURL: URL?) -> [String] {
+    static func buildArguments(
+        request: StartDownloadRequest, tempDir: URL, ffmpegURL: URL?, finishing: Finishing? = nil
+    ) -> [String] {
         var args: [String] = [
-            "-f", request.formatSelector,
+            "-f", finishing?.formatId ?? request.formatSelector,
             "--merge-output-format", request.outputFormat,
             "-o", tempDir.appendingPathComponent("%(title)s.%(ext)s").path,
             "--quiet",
@@ -224,11 +240,10 @@ public actor YtdlpEngine: DownloadEngine {
 
         YtdlpClient.appendCookiesArg(&args, browser: request.cookiesBrowser, file: request.cookiesFile)
 
-        if request.useAria2c {
-            args.append("--external-downloader")
-            args.append("aria2c")
-            args.append("--external-downloader-args")
-            args.append("aria2c:-x16 -s16 -k1M")
+        if let finishing {
+            args.append("--load-info-json")
+            args.append(finishing.infoJSON.path)
+            return args
         }
 
         // `--` ends option parsing: without it, a "URL" starting with a dash

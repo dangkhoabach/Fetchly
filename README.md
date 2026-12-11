@@ -22,7 +22,8 @@ also watch a channel or playlist and fetch new uploads as they appear.
   every link you have fetched, searchable and ready to fetch again.
 - **Watch**: a channel or playlist is checked on a schedule and new uploads are downloaded
   automatically.
-- yt-dlp updates itself in the background, independently of the app's own releases.
+- yt-dlp updates itself in the background, independently of the app's own releases. The
+  update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
 - Notifications, a menu bar panel with the downloads in progress and those waiting, light and
   dark appearance, English and Vietnamese.
 
@@ -83,7 +84,7 @@ The app target uses automatic signing with no team, so a local build is ad-hoc s
 Tests:
 
 ```zsh
-cd FetchlyCore && swift test   # 92 tests; the integration tests run the real yt-dlp and need network
+cd FetchlyCore && swift test   # RUN_YTDLP_INTEGRATION_TESTS=1 adds tests that run the real yt-dlp over the network
 ```
 
 Releases are built, signed and published by hand: see [docs/release.md](docs/release.md).

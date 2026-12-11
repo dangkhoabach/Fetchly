@@ -15,7 +15,6 @@ enum AppSettings {
         static let embedMetadata = "dkb-downloader:embedMetadata"
         static let cookiesBrowser = "dkb-downloader:cookiesBrowser"
         static let cookiesFile = "dkb-downloader:cookiesFile"
-        static let useAria2c = "dkb-downloader:useAria2c"
         static let notificationsEnabled = "dkb-downloader:notificationsEnabled"
         static let maxConcurrentDownloads = "dkb-downloader:maxConcurrentDownloads"
         static let clipboardSuggestions = "dkb-downloader:clipboardSuggestions"
@@ -121,10 +120,6 @@ enum AppSettings {
         return path
     }
 
-    /// Off by default — requires the user to have aria2c installed separately.
-    static func useAria2c() -> Bool {
-        defaults.bool(forKey: Keys.useAria2c)
-    }
 
     /// How many downloads run at once; the rest wait in `DownloadManager`'s
     /// queue. 3 by default — enough to keep the link saturated without

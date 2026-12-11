@@ -94,7 +94,7 @@ struct HTTPEngineTests {
         #expect(leftovers().isEmpty)
         #expect(server.maxConcurrentSeen > 1, "more than one connection at a time")
         #expect(server.requests.allSatisfy { $0.headers["user-agent"] == "Fetchly/test (Macintosh; macOS)" })
-        #expect(try h.repo.loadHTTPState(id: h.id) == nil, "checkpoints are cleared once finished")
+        #expect(try h.repo.loadHTTPState(id: h.id, part: 0) == nil, "checkpoints are cleared once finished")
         #expect(getxattr(path, "com.apple.quarantine", nil, 0, 0, 0) > 0)
         #expect(getxattr(path, "com.apple.metadata:kMDItemWhereFroms", nil, 0, 0, 0) > 0)
     }
@@ -229,7 +229,7 @@ struct HTTPEngineTests {
         try await Task.sleep(for: .milliseconds(700))
         await first.engine.pause(id: first.id)
         #expect(await outcome(of: first) == .paused(id: first.id))
-        let saved = try #require(try first.repo.loadHTTPState(id: first.id))
+        let saved = try #require(try first.repo.loadHTTPState(id: first.id, part: 0))
         let written = SegmentPlanner.written(saved.segments)
         #expect(written > 0 && written < Int64(size))
         #expect(leftovers().count == 1)
@@ -288,7 +288,7 @@ struct HTTPEngineTests {
 
         #expect(await outcome(of: h) == .canceled(id: h.id))
         #expect(leftovers().isEmpty)
-        #expect(try h.repo.loadHTTPState(id: h.id) == nil)
+        #expect(try h.repo.loadHTTPState(id: h.id, part: 0) == nil)
     }
 
     @Test(arguments: [true, false]) func theSpeedLimitHolds(ranges: Bool) async throws {
@@ -359,7 +359,7 @@ struct HTTPEngineTests {
         #expect(message.contains("MD5"))
         #expect(leftovers().isEmpty)
         #expect(((try? FileManager.default.contentsOfDirectory(atPath: outputDir.path)) ?? []).isEmpty)
-        #expect(try h.repo.loadHTTPState(id: h.id) == nil, "Retry starts over")
+        #expect(try h.repo.loadHTTPState(id: h.id, part: 0) == nil, "Retry starts over")
     }
 
     // MARK: - Sign-in
@@ -478,6 +478,29 @@ struct HTTPEngineTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(await h.engine.snapshot(id: h.id)?.connections == 2)
         try await Task.sleep(for: .milliseconds(1500))
+        #expect(await h.engine.snapshot(id: h.id)?.connections == 8)
+        server.update { $0.bytesPerSecond = nil }
+        #expect(completedPath(await outcome(of: h)) != nil)
+    }
+
+    /// Under a speed limit the speed can't grow, so neither do the
+    /// connections; lifting the limit lets them grow again.
+    @Test func automaticModeWaitsWhileASpeedLimitHolds() async throws {
+        let server = try TestHTTPServer(body: TestHTTPServer.content(size: 24 << 20), behavior: .init(bytesPerSecond: 2 << 20))
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        var settings = Self.settings()
+        settings.connections = 8
+        settings.automatic = true
+        settings.growthInterval = 0.4
+        let h = try harness(url: server.url, settings: settings)
+        await h.engine.setSpeedLimit(1 << 20)
+
+        try await h.engine.start(h.job)
+        try await Task.sleep(for: .milliseconds(1800))
+        #expect(await h.engine.snapshot(id: h.id)?.connections == 2)
+
+        await h.engine.setSpeedLimit(nil)
+        try await Task.sleep(for: .milliseconds(1800))
         #expect(await h.engine.snapshot(id: h.id)?.connections == 8)
         server.update { $0.bytesPerSecond = nil }
         #expect(completedPath(await outcome(of: h)) != nil)

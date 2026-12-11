@@ -9,12 +9,12 @@ final class SegmentConnection: NSObject, URLSessionDataDelegate, @unchecked Send
         /// The server says the file is no longer the one being continued.
         case changed
         /// 429, 503 or 403: too many requests from here.
-        case throttled(retryAfter: TimeInterval?)
-        case retryable(retryAfter: TimeInterval?, message: String)
+        case throttled(status: Int, retryAfter: TimeInterval?)
+        case retryable(retryAfter: TimeInterval?, message: String, status: Int?)
         case stalled
         /// Asked to open again, after a network change or a wake.
         case reconnect
-        case fatal(String)
+        case fatal(String, status: Int?)
     }
 
     private weak var transfer: HTTPTransfer?

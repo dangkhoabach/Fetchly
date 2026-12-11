@@ -19,9 +19,57 @@ import Foundation
 final class HTTPTransfer: @unchecked Sendable {
     enum Outcome: Sendable, Equatable {
         case completed(path: String)
-        case failed(message: String)
+        /// `status` is the HTTP status that ended it, when one did.
+        case failed(message: String, status: Int?)
         case paused
         case canceled
+    }
+
+    struct Progress: Sendable, Equatable {
+        var written: Int64
+        var total: Int64?
+        var bytesPerSecond: Double
+    }
+
+    /// What one transfer fetches and where the bytes go.
+    struct Target: Sendable {
+        enum Destination: Sendable, Equatable {
+            /// A file the user asked for: a free name in this folder (the
+            /// given one, or the server's), marked as downloaded when done.
+            case folder(String, fileName: String?)
+            /// A file another program expects under exactly this name, such
+            /// as a format yt-dlp will merge; replaced if it exists.
+            case exact(URL)
+        }
+
+        var url: String
+        var headers: [String: String] = [:]
+        var destination: Destination
+        /// Which of the row's parts this is: a file download has one, a
+        /// media download one per format.
+        var part = 0
+        /// A file download stores the row's progress itself; a part of a
+        /// media download leaves that to the pipeline adding the parts up.
+        var ownsRow = true
+        var referrer: String?
+        var checksum: String?
+
+        /// A file download as the user asked for it.
+        init(request: StartDownloadRequest) {
+            url = request.url
+            headers = request.headers ?? [:]
+            destination = .folder(request.outputDir, fileName: request.fileName)
+            referrer = request.referrer
+            checksum = request.checksum
+        }
+
+        init(url: String, headers: [String: String], destination: Destination, part: Int, ownsRow: Bool) {
+            self.url = url
+            self.headers = headers
+            self.destination = destination
+            self.part = part
+            self.ownsRow = ownsRow
+        }
     }
 
     struct Settings: Sendable {
@@ -45,6 +93,10 @@ final class HTTPTransfer: @unchecked Sendable {
         var minimumSplit: Int64 = SegmentPlanner.minimumSplit
         /// Answers servers that ask for a user name and password.
         var credentials: (any HTTPCredentialProvider)?
+        /// 403 and 410 end the transfer at once instead of being retried as
+        /// throttling: a signed media link that expired needs a new link,
+        /// not patience.
+        var forbiddenIsFinal = false
     }
 
     enum ReceiveResult: Equatable {
@@ -59,11 +111,11 @@ final class HTTPTransfer: @unchecked Sendable {
         case cancel
         /// The file changed on the server: start over.
         case restart
-        case fail(String)
+        case fail(String, status: Int?)
     }
 
     let id: Int64
-    private let request: StartDownloadRequest
+    private let target: Target
     private let url: URL
     /// A user name and password that were written in the link.
     private let signIn: HTTPAuthentication.SignIn?
@@ -72,7 +124,7 @@ final class HTTPTransfer: @unchecked Sendable {
     private let store: any HTTPStateStore
     private let hosts: HostPolicy
     private let limiter: RateLimiter
-    private let onProgress: @Sendable (DownloadProgress) -> Void
+    private let onProgress: @Sendable (Progress) -> Void
     private let onFinish: @Sendable (Outcome) -> Void
     private let queue: DispatchQueue
 
@@ -92,7 +144,7 @@ final class HTTPTransfer: @unchecked Sendable {
     private var stopReason: StopReason?
     private var isFinished = false
     private var hasRestarted = false
-    private var target = 1
+    private var wantedConnections = 1
     private var lastFailureAt: TimeInterval = -.infinity
     private var timer: DispatchSourceTimer?
     private var samples: [(time: TimeInterval, written: Int64)] = []
@@ -102,16 +154,16 @@ final class HTTPTransfer: @unchecked Sendable {
     private var growthStopped = false
 
     init(
-        id: Int64, request: StartDownloadRequest, settings: Settings, store: any HTTPStateStore,
+        id: Int64, target: Target, settings: Settings, store: any HTTPStateStore,
         hosts: HostPolicy, limiter: RateLimiter,
-        onProgress: @escaping @Sendable (DownloadProgress) -> Void,
+        onProgress: @escaping @Sendable (Progress) -> Void,
         onFinish: @escaping @Sendable (Outcome) -> Void
     ) throws {
-        guard let link = URL(string: request.url), let scheme = link.scheme?.lowercased(),
+        guard let link = URL(string: target.url), let scheme = link.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let host = link.host?.lowercased()
         else { throw HTTPTransferError.notHTTP }
         self.id = id
-        self.request = request
+        self.target = target
         (self.url, self.signIn) = HTTPAuthentication.split(link)
         self.host = host
         self.settings = settings
@@ -128,13 +180,14 @@ final class HTTPTransfer: @unchecked Sendable {
     func start() {
         Task {
             do {
-                if let saved = try? store.loadHTTPState(id: id), FileManager.default.fileExists(atPath: saved.partPath) {
+                if let saved = try? store.loadHTTPState(id: id, part: target.part),
+                   FileManager.default.fileExists(atPath: saved.partPath) {
                     try resume(from: saved)
                 } else {
                     try await startFresh()
                 }
             } catch {
-                stop(.fail(Self.message(for: error)))
+                stop(.fail(Self.message(for: error), status: Self.status(of: error)))
             }
         }
     }
@@ -186,23 +239,29 @@ final class HTTPTransfer: @unchecked Sendable {
     // MARK: - Starting
 
     private func startFresh() async throws {
-        let headers = request.headers ?? [:]
         let probe = try await HTTPProbe.probe(
-            url, headers: headers, userAgent: settings.userAgent, signIn: signIn, credentials: settings.credentials
+            url, headers: target.headers, userAgent: settings.userAgent, signIn: signIn, credentials: settings.credentials
         )
-        let name = request.fileName.map(FilenameResolver.sanitize).flatMap { $0.isEmpty ? nil : $0 }
-            ?? FilenameResolver.resolve(
-                contentDisposition: probe.contentDisposition, finalURL: probe.finalURL, contentType: probe.contentType
-            )
-        if let old = try? store.partPath(id: id), old.hasSuffix("." + PartFile.fileExtension) {
+        if let old = try? store.partPaths(id: id)[target.part], old.hasSuffix("." + PartFile.fileExtension) {
             try? FileManager.default.removeItem(atPath: old)
         }
         if lock.withLock({ stopReason != nil || isFinished }) {
             queue.async { self.finalizeStop() }
             return
         }
-        let partURL = Self.reservePartURL(finalName: name, outputDir: request.outputDir)
-        try? store.setPartPath(id: id, path: partURL.path)
+        let partURL: URL
+        switch target.destination {
+        case .folder(let folder, let fileName):
+            let name = fileName.map(FilenameResolver.sanitize).flatMap { $0.isEmpty ? nil : $0 }
+                ?? FilenameResolver.resolve(
+                    contentDisposition: probe.contentDisposition, finalURL: probe.finalURL, contentType: probe.contentType
+                )
+            partURL = Self.reservePartURL(finalName: name, outputDir: folder)
+        case .exact(let file):
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            partURL = file.appendingPathExtension(PartFile.fileExtension)
+        }
+        try? store.setPartPath(id: id, part: target.part, path: partURL.path)
         let ranged = probe.acceptsRanges && (probe.total ?? 0) > 0
         let file = try PartFile.open(at: partURL, size: probe.total)
 
@@ -289,8 +348,8 @@ final class HTTPTransfer: @unchecked Sendable {
 
     private func launch() {
         lock.withLock {
-            target = ranged ? (settings.automatic ? min(2, settings.connections) : settings.connections) : 1
-            for _ in 0..<target where !addConnection() { break }
+            wantedConnections = ranged ? (settings.automatic ? min(2, settings.connections) : settings.connections) : 1
+            for _ in 0..<wantedConnections where !addConnection() { break }
         }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + settings.tickInterval, repeating: settings.tickInterval)
@@ -320,7 +379,7 @@ final class HTTPTransfer: @unchecked Sendable {
     private func beginRequest(on connection: SegmentConnection) {
         let segment = segments[connection.segmentIndex]
         var request = URLRequest(url: url)
-        HTTPRequestHeaders.apply(self.request.headers ?? [:], userAgent: settings.userAgent, to: &request)
+        HTTPRequestHeaders.apply(target.headers, userAgent: settings.userAgent, to: &request)
         if ranged {
             var end = segment.end
             if let max = settings.maxRequestBytes, max > 0 { end = min(end, segment.next + max - 1) }
@@ -354,7 +413,7 @@ final class HTTPTransfer: @unchecked Sendable {
         lock.withLock {
             guard stopReason == nil else { return false }
             guard let http = response as? HTTPURLResponse else {
-                connection.failure = .fatal(HTTPTransferError.notHTTP.localizedDescription)
+                connection.failure = .fatal(HTTPTransferError.notHTTP.localizedDescription, status: nil)
                 return false
             }
             let status = http.statusCode
@@ -379,14 +438,17 @@ final class HTTPTransfer: @unchecked Sendable {
             } else if (200..<300).contains(status) {
                 return true
             }
+            let message = HTTPTransferError.status(status).localizedDescription
             if status == 401 {
-                connection.failure = .fatal(HTTPTransferError.needsSignIn.localizedDescription)
+                connection.failure = .fatal(HTTPTransferError.needsSignIn.localizedDescription, status: status)
+            } else if settings.forbiddenIsFinal, status == 403 || status == 410 {
+                connection.failure = .fatal(message, status: status)
             } else if RetryPolicy.isThrottling(status) {
-                connection.failure = .throttled(retryAfter: retryAfter)
+                connection.failure = .throttled(status: status, retryAfter: retryAfter)
             } else if status >= 500 || status == 408 {
-                connection.failure = .retryable(retryAfter: retryAfter, message: HTTPTransferError.status(status).localizedDescription)
+                connection.failure = .retryable(retryAfter: retryAfter, message: message, status: status)
             } else {
-                connection.failure = .fatal(HTTPTransferError.status(status).localizedDescription)
+                connection.failure = .fatal(message, status: status)
             }
             return false
         }
@@ -408,7 +470,7 @@ final class HTTPTransfer: @unchecked Sendable {
             do {
                 try file.write(chunk, at: segment.next)
             } catch {
-                connection.failure = .fatal(Self.message(for: error))
+                connection.failure = .fatal(Self.message(for: error), status: nil)
                 return nil
             }
             segments[index].next += Int64(chunk.count)
@@ -456,7 +518,9 @@ final class HTTPTransfer: @unchecked Sendable {
             if !ranged, failure == nil, error == nil {
                 let got = segments[connection.segmentIndex].next
                 if let total, got != total {
-                    failure = .retryable(retryAfter: nil, message: HTTPTransferError.incomplete(expected: total, got: got).localizedDescription)
+                    failure = .retryable(
+                        retryAfter: nil, message: HTTPTransferError.incomplete(expected: total, got: got).localizedDescription, status: nil
+                    )
                 } else {
                     segments[connection.segmentIndex].end = got - 1
                     total = got
@@ -486,31 +550,33 @@ final class HTTPTransfer: @unchecked Sendable {
                 }
             case .changed:
                 if hasRestarted {
-                    stopReason = .fail(HTTPTransferError.changedOnServer.localizedDescription)
+                    stopReason = .fail(HTTPTransferError.changedOnServer.localizedDescription, status: nil)
                 } else {
                     stopReason = .restart
                 }
                 retire(connection)
                 pendingRetries.removeAll()
                 for other in connections.values { other.cancelRequest() }
-            case .fatal(let message):
-                stopReason = .fail(message)
+            case .fatal(let message, let status):
+                stopReason = .fail(message, status: status)
                 retire(connection)
                 pendingRetries.removeAll()
                 for other in connections.values { other.cancelRequest() }
-            case .throttled(let retryAfter):
+            case .throttled(let status, let retryAfter):
                 lastFailureAt = ProcessInfo.processInfo.systemUptime
                 if let cap = hosts.throttled(host) { try? store.setHostCap(host: host, cap: cap) }
-                target = max(1, target - 1)
+                wantedConnections = max(1, wantedConnections - 1)
                 growthStopped = true
                 if connections.count > 1 {
                     retire(connection)
                 } else {
-                    scheduleRetry(connection, retryAfter: retryAfter, message: HTTPTransferError.status(429).localizedDescription)
+                    scheduleRetry(
+                        connection, retryAfter: retryAfter, message: HTTPTransferError.status(status).localizedDescription, status: status
+                    )
                 }
-            case .retryable(let retryAfter, let message):
+            case .retryable(let retryAfter, let message, let status):
                 lastFailureAt = ProcessInfo.processInfo.systemUptime
-                scheduleRetry(connection, retryAfter: retryAfter, message: message)
+                scheduleRetry(connection, retryAfter: retryAfter, message: message, status: status)
             case .reconnect:
                 if hosts.acquire(host) {
                     beginRequest(on: connection)
@@ -523,7 +589,7 @@ final class HTTPTransfer: @unchecked Sendable {
                 if connections.count > 1 {
                     retire(connection)
                 } else {
-                    scheduleRetry(connection, retryAfter: nil, message: "The connection stopped receiving data.")
+                    scheduleRetry(connection, retryAfter: nil, message: "The connection stopped receiving data.", status: nil)
                 }
             }
 
@@ -540,13 +606,13 @@ final class HTTPTransfer: @unchecked Sendable {
     /// Waits and tries the same connection again. When its attempts are used
     /// up it gives its segment to the other connections, or fails the
     /// transfer when it was the last one.
-    private func scheduleRetry(_ connection: SegmentConnection, retryAfter: TimeInterval?, message: String) {
+    private func scheduleRetry(_ connection: SegmentConnection, retryAfter: TimeInterval?, message: String, status: Int?) {
         connection.attempts += 1
         connections[ObjectIdentifier(connection)] = nil
         guard let delay = settings.retry.delay(attempt: connection.attempts, retryAfter: retryAfter) else {
             connection.close()
             if connections.isEmpty, pendingRetries.isEmpty {
-                stopReason = .fail(message)
+                stopReason = .fail(message, status: status)
             }
             return
         }
@@ -577,15 +643,15 @@ final class HTTPTransfer: @unchecked Sendable {
             // The server closed the reply before the range was complete.
             return windowDone || !ranged
                 ? nil
-                : .retryable(retryAfter: nil, message: "The server closed the connection early.")
+                : .retryable(retryAfter: nil, message: "The server closed the connection early.", status: nil)
         }
         if let urlError = error as? URLError {
             if urlError.code == .cancelled { return windowDone ? nil : .stalled }
             if RetryPolicy.isRetryable(urlError) {
-                return .retryable(retryAfter: nil, message: urlError.localizedDescription)
+                return .retryable(retryAfter: nil, message: urlError.localizedDescription, status: nil)
             }
         }
-        return .fatal(message(for: error))
+        return .fatal(message(for: error), status: nil)
     }
 
     // MARK: - Timer (on `queue`)
@@ -601,10 +667,10 @@ final class HTTPTransfer: @unchecked Sendable {
                 connection.failure = .stalled
                 connection.cancelRequest()
             }
-            // Top up to the target after a failure has had time to settle,
+            // Top up to the wanted number after a failure has had time to settle,
             // and when another download to the same host freed a slot.
-            if ranged, connections.count < target, now - lastFailureAt > 5 {
-                while connections.count < target, addConnection() {}
+            if ranged, connections.count < wantedConnections, now - lastFailureAt > 5 {
+                while connections.count < wantedConnections, addConnection() {}
             }
             return (SegmentPlanner.written(segments), self.total, connections.count)
         }
@@ -618,9 +684,8 @@ final class HTTPTransfer: @unchecked Sendable {
         } else {
             speed = 0
         }
-        let progress = DownloadProgress.transfer(written: written, total: total, bytesPerSecond: speed)
-        lock.withLock { lastProgress = progress }
-        onProgress(progress)
+        lock.withLock { lastProgress = .transfer(written: written, total: total, bytesPerSecond: speed) }
+        onProgress(Progress(written: written, total: total, bytesPerSecond: speed))
 
         if settings.automatic { grow(now: now, written: written, connectionCount: connectionCount) }
         if now - lastCheckpointAt >= settings.checkpointInterval { checkpoint(force: false) }
@@ -630,8 +695,15 @@ final class HTTPTransfer: @unchecked Sendable {
     /// by more than a tenth. Each step is measured on its own, so a server
     /// that limits each connection reaches the ceiling in a few seconds.
     private func grow(now: TimeInterval, written: Int64, connectionCount: Int) {
+        // Under a speed limit the speed is the limit's, not the server's:
+        // more connections can't help. Measuring starts over once it's lifted.
+        let limited = limiter.rate(for: id) != nil
         lock.withLock {
-            guard !growthStopped, target < settings.connections, connectionCount == target else { return }
+            if limited {
+                growth = nil
+                return
+            }
+            guard !growthStopped, wantedConnections < settings.connections, connectionCount == wantedConnections else { return }
             guard let last = growth else {
                 growth = (now, written, nil)
                 return
@@ -642,7 +714,7 @@ final class HTTPTransfer: @unchecked Sendable {
                 growthStopped = true
                 return
             }
-            target = min(settings.connections, target * 2)
+            wantedConnections = min(settings.connections, wantedConnections * 2)
             growth = (now, written, speed)
         }
     }
@@ -661,8 +733,10 @@ final class HTTPTransfer: @unchecked Sendable {
         guard let snapshot else { return }
         lock.withLock { file }?.sync()
         if let state = snapshot.0 {
-            try? store.saveHTTPState(id: id, state)
-        } else {
+            try? store.saveHTTPState(
+                id: id, part: target.part, state, rowProgress: target.ownsRow ? (snapshot.1, snapshot.2) : nil
+            )
+        } else if target.ownsRow {
             try? store.setProgress(id: id, written: snapshot.1, total: snapshot.2)
         }
     }
@@ -692,12 +766,16 @@ final class HTTPTransfer: @unchecked Sendable {
             let file = lock.withLock { self.file }
             file?.close()
             if !keep { discardData() }
-            limiter.forget(id)
-            if case .fail(let message) = reason { onFinish(.failed(message: message)) } else { onFinish(.paused) }
+            if target.ownsRow { limiter.forget(id) }
+            if case .fail(let message, let status) = reason {
+                onFinish(.failed(message: message, status: status))
+            } else {
+                onFinish(.paused)
+            }
         case .cancel:
             lock.withLock { self.file }?.close()
             discardData()
-            limiter.forget(id)
+            if target.ownsRow { limiter.forget(id) }
             onFinish(.canceled)
         case .restart:
             lock.withLock { self.file }?.close()
@@ -719,15 +797,16 @@ final class HTTPTransfer: @unchecked Sendable {
         }
         guard let state else { return }
         lock.withLock { file }?.sync()
-        try? store.saveHTTPState(id: id, state)
+        let written = SegmentPlanner.written(state.segments)
+        try? store.saveHTTPState(id: id, part: target.part, state, rowProgress: target.ownsRow ? (written, state.total) : nil)
     }
 
     private func discardData() {
-        if let path = lock.withLock({ file?.url.path }) ?? (try? store.partPath(id: id)),
+        if let path = lock.withLock({ file?.url.path }) ?? (try? store.partPaths(id: id)[target.part]),
            path.hasSuffix("." + PartFile.fileExtension) {
             try? FileManager.default.removeItem(atPath: path)
         }
-        try? store.clearHTTPState(id: id)
+        try? store.clearHTTPState(id: id, part: target.part)
     }
 
     private func complete() {
@@ -743,36 +822,54 @@ final class HTTPTransfer: @unchecked Sendable {
         let partURL = done.file.url
         let size = (try? FileManager.default.attributesOfItem(atPath: partURL.path)[.size] as? Int64) ?? -1
         if let total = done.total, size != total {
-            onFinish(.failed(message: HTTPTransferError.incomplete(expected: total, got: size).localizedDescription))
+            onFinish(.failed(message: HTTPTransferError.incomplete(expected: total, got: size).localizedDescription, status: nil))
             return
         }
-        if let checksum = request.checksum.flatMap(Checksum.init) {
+        if let checksum = target.checksum.flatMap(Checksum.init) {
             let got = (try? Checksum.hash(of: partURL, algorithm: checksum.algorithm)) ?? ""
             if got != checksum.expected {
                 // Continuing these bytes would give the same file: Retry
                 // downloads it again from the start.
                 discardData()
-                limiter.forget(id)
+                if target.ownsRow { limiter.forget(id) }
                 onFinish(.failed(message: HTTPTransferError.checksumMismatch(
                     algorithm: checksum.algorithm.rawValue.uppercased(), expected: checksum.expected, got: got
-                ).localizedDescription))
+                ).localizedDescription, status: nil))
                 return
             }
         }
-        let destination = OutputPlacement.uniqueDestination(filename: PartFile.finalName(of: partURL), outputDir: request.outputDir)
+        let destination: URL
         do {
-            try FileManager.default.moveItem(at: partURL, to: destination)
+            switch target.destination {
+            case .folder(let folder, _):
+                destination = OutputPlacement.uniqueDestination(filename: PartFile.finalName(of: partURL), outputDir: folder)
+                try FileManager.default.moveItem(at: partURL, to: destination)
+                FinishedFile.markDownloaded(destination, from: url, referrer: target.referrer.flatMap(URL.init(string:)))
+            case .exact(let file):
+                destination = file
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: partURL, to: file)
+            }
         } catch {
-            onFinish(.failed(message: "Couldn't rename the finished file: \(error.localizedDescription)"))
+            onFinish(.failed(message: "Couldn't rename the finished file: \(error.localizedDescription)", status: nil))
             return
         }
-        FinishedFile.markDownloaded(destination, from: url, referrer: request.referrer.flatMap(URL.init(string:)))
-        try? store.clearHTTPState(id: id)
-        try? store.setProgress(id: id, written: size, total: size)
-        limiter.forget(id)
-        let total = done.total ?? size
-        onProgress(.transfer(written: total, total: total, bytesPerSecond: 0))
+        try? store.clearHTTPState(id: id, part: target.part)
+        if target.ownsRow {
+            try? store.setProgress(id: id, written: size, total: size)
+            limiter.forget(id)
+        }
+        onProgress(Progress(written: size, total: size, bytesPerSecond: 0))
         onFinish(.completed(path: destination.path))
+    }
+
+    /// The HTTP status behind an error, when there is one.
+    static func status(of error: any Error) -> Int? {
+        switch error as? HTTPTransferError {
+        case .status(let code): code
+        case .needsSignIn: 401
+        default: nil
+        }
     }
 
     static func message(for error: any Error) -> String {

@@ -6,14 +6,14 @@ struct YtdlpEngineArgumentTests {
     private let tempDir = URL(fileURLWithPath: "/tmp/dkb-downloader/1")
 
     private func request(
-        embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil, useAria2c: Bool = false,
+        embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil,
         rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
         cookiesFile: String? = nil, splitChapters: Bool = false
     ) -> StartDownloadRequest {
         StartDownloadRequest(
             url: "https://example.com/v", title: "t", formatSelector: "best", outputDir: "/tmp/out",
             outputFormat: "mp4", embedMetadata: embedMetadata, audioOnly: audioOnly,
-            cookiesBrowser: cookiesBrowser, useAria2c: useAria2c,
+            cookiesBrowser: cookiesBrowser,
             rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,
             cookiesFile: cookiesFile, splitChapters: splitChapters
         )
@@ -85,11 +85,24 @@ struct YtdlpEngineArgumentTests {
         #expect(!args.contains("--cookies-from-browser"))
     }
 
-    @Test func aria2cAddsExternalDownloaderFlags() {
-        let args = YtdlpEngine.buildArguments(request: request(useAria2c: true), tempDir: tempDir, ffmpegURL: nil)
-        let index = args.firstIndex(of: "--external-downloader")
-        #expect(index.map { args[$0 + 1] } == "aria2c")
-        #expect(args.contains("--external-downloader-args"))
+    @Test func noExternalDownloaderIsEverAsked() {
+        let args = YtdlpEngine.buildArguments(request: request(), tempDir: tempDir, ffmpegURL: nil)
+        #expect(!args.contains("--external-downloader"))
+    }
+
+    /// Finishing reads the resolved info instead of the page and asks for
+    /// exactly the formats resolved, with every other option unchanged.
+    @Test func finishingLoadsTheResolvedInfo() {
+        let info = URL(fileURLWithPath: "/tmp/work/info.json")
+        let plain = YtdlpEngine.buildArguments(request: request(embedMetadata: true), tempDir: tempDir, ffmpegURL: nil)
+        let args = YtdlpEngine.buildArguments(
+            request: request(embedMetadata: true), tempDir: tempDir, ffmpegURL: nil,
+            finishing: .init(infoJSON: info, formatId: "398+251")
+        )
+        #expect(args.firstIndex(of: "-f").map { args[$0 + 1] } == "398+251")
+        #expect(Array(args.suffix(2)) == ["--load-info-json", "/tmp/work/info.json"])
+        #expect(!args.contains("--"))
+        #expect(Array(args.dropFirst(2).dropLast(2)) == Array(plain.dropFirst(2).dropLast(2)))
     }
 
     @Test func ffmpegLocationIsPassedWhenProvided() {

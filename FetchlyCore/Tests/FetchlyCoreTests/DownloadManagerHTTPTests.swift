@@ -71,7 +71,7 @@ struct DownloadManagerHTTPTests {
         try await Task.sleep(for: .milliseconds(800))
         await first.shutdown()
         #expect(try repo.status(id: id) == .paused)
-        let saved = try #require(try repo.loadHTTPState(id: id))
+        let saved = try #require(try repo.loadHTTPState(id: id, part: 0))
         #expect(SegmentPlanner.written(saved.segments) > 0)
 
         server.update { $0.bytesPerSecond = nil }
@@ -130,12 +130,12 @@ struct DownloadManagerHTTPTests {
         try await Task.sleep(for: .milliseconds(500))
         await manager.pause(downloadId: id)
         try await waitFor(repo, id, .paused)
-        let part = try #require(try repo.partPath(id: id))
+        let part = try #require(try repo.partPaths(id: id)[0])
         #expect(FileManager.default.fileExists(atPath: part))
 
         await manager.cancel(downloadId: id)
         #expect(try repo.status(id: id) == .canceled)
         #expect(!FileManager.default.fileExists(atPath: part))
-        #expect(try repo.loadHTTPState(id: id) == nil)
+        #expect(try repo.loadHTTPState(id: id, part: 0) == nil)
     }
 }

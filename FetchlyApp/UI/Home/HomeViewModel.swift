@@ -272,7 +272,6 @@ final class HomeViewModel {
             embedMetadata: AppSettings.embedMetadata(),
             audioOnly: !format.hasVideo && format.hasAudio,
             cookiesBrowser: AppSettings.cookiesBrowser(),
-            useAria2c: AppSettings.useAria2c(),
             rateLimit: AppSettings.rateLimit(),
             subtitleLanguages: AppSettings.subtitleLanguages(),
             cookiesFile: AppSettings.cookiesFile(),
@@ -315,7 +314,6 @@ final class HomeViewModel {
         let embedMetadata = AppSettings.embedMetadata()
         let cookiesBrowser = AppSettings.cookiesBrowser()
         let cookiesFile = AppSettings.cookiesFile()
-        let useAria2c = AppSettings.useAria2c()
         let rateLimit = AppSettings.rateLimit()
         let subtitleLanguages = AppSettings.subtitleLanguages()
 
@@ -383,7 +381,7 @@ final class HomeViewModel {
                         url: itemUrl, title: info.title, formatSelector: selector,
                         outputDir: outputDir, outputFormat: outputFormat,
                         embedMetadata: embedMetadata, audioOnly: audioOnly,
-                        cookiesBrowser: cookiesBrowser, useAria2c: useAria2c,
+                        cookiesBrowser: cookiesBrowser,
                         rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,
                         // Not split-chapters: that toggle is driven by the
                         // fetched video's own chapter count, which batch mode

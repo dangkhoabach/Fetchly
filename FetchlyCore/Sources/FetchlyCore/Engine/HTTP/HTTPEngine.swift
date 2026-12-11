@@ -11,7 +11,14 @@ public actor HTTPEngine: DownloadEngine {
     private let hosts: HostPolicy
     private let limiter = RateLimiter()
     private var settings: HTTPTransfer.Settings
-    private var transfers: [Int64: HTTPTransfer] = [:]
+    /// A file download is part 0 of its row; a media download has a part
+    /// per format.
+    private struct Key: Hashable {
+        let id: Int64
+        let part: Int
+    }
+
+    private var transfers: [Key: HTTPTransfer] = [:]
     private var pathWatcher: NetworkPathWatcher?
 
     /// - Parameters:
@@ -59,29 +66,75 @@ public actor HTTPEngine: DownloadEngine {
         }
         let id = job.id
         let continuation = eventsContinuation
-        let transfer = try HTTPTransfer(
-            id: id, request: job.request, settings: settings, store: store, hosts: hosts, limiter: limiter,
-            onProgress: { continuation.yield(.progress(id: id, progress: $0)) },
-            onFinish: { [weak self] outcome in
+        try startTransfer(
+            id: id, target: HTTPTransfer.Target(request: job.request), settings: settings,
+            onProgress: { progress in
+                continuation.yield(.progress(id: id, progress: .transfer(
+                    written: progress.written, total: progress.total, bytesPerSecond: progress.bytesPerSecond
+                )))
+            },
+            onFinish: { outcome in
                 switch outcome {
                 case .completed(let path): continuation.yield(.completed(id: id, outputPath: path))
-                case .failed(let message): continuation.yield(.failed(id: id, message: message))
+                case .failed(let message, _): continuation.yield(.failed(id: id, message: message))
                 case .paused: continuation.yield(.paused(id: id))
                 case .canceled: continuation.yield(.canceled(id: id))
                 }
-                Task { await self?.forget(id) }
             }
         )
-        transfers[id] = transfer
+    }
+
+    /// One format of a media download. Its progress and outcome go to the
+    /// caller, which adds the parts up; nothing goes to `events`. A 403 or
+    /// 410 ends it at once, so the caller can ask for a fresh link.
+    func startPart(
+        id: Int64, target: HTTPTransfer.Target, maxRequestBytes: Int64?,
+        onProgress: @escaping @Sendable (HTTPTransfer.Progress) -> Void,
+        onFinish: @escaping @Sendable (HTTPTransfer.Outcome) -> Void
+    ) throws {
+        var settings = self.settings
+        settings.maxRequestBytes = maxRequestBytes
+        settings.forbiddenIsFinal = true
+        try startTransfer(id: id, target: target, settings: settings, onProgress: onProgress, onFinish: onFinish)
+    }
+
+    private func startTransfer(
+        id: Int64, target: HTTPTransfer.Target, settings: HTTPTransfer.Settings,
+        onProgress: @escaping @Sendable (HTTPTransfer.Progress) -> Void,
+        onFinish: @escaping @Sendable (HTTPTransfer.Outcome) -> Void
+    ) throws {
+        let key = Key(id: id, part: target.part)
+        let box = TransferBox()
+        let transfer = try HTTPTransfer(
+            id: id, target: target, settings: settings, store: store, hosts: hosts, limiter: limiter,
+            onProgress: onProgress,
+            onFinish: { [weak self] outcome in
+                onFinish(outcome)
+                Task { await self?.forget(key, box.transfer) }
+            }
+        )
+        box.transfer = transfer
+        transfers[key] = transfer
         transfer.start()
     }
 
+    /// Pauses every part of the row.
     public func pause(id: Int64) {
-        transfers[id]?.pause()
+        for (key, transfer) in transfers where key.id == id { transfer.pause() }
     }
 
+    /// Cancels every part of the row; their part files go.
     public func cancel(id: Int64, deleteData: Bool) {
-        transfers[id]?.cancel()
+        for (key, transfer) in transfers where key.id == id { transfer.cancel() }
+    }
+
+    /// Bytes per second for one row, all its parts together; nil for none.
+    func setRate(_ bytesPerSecond: Int64?, for id: Int64) {
+        limiter.setRate(bytesPerSecond, for: id)
+    }
+
+    func isRunning(id: Int64) -> Bool {
+        transfers.keys.contains { $0.id == id }
     }
 
     /// Every running file opens its connections again from where they are.
@@ -105,18 +158,30 @@ public actor HTTPEngine: DownloadEngine {
     }
 
     public func snapshot(id: Int64) -> TransferSnapshot? {
-        transfers[id]?.snapshot()
+        transfers[Key(id: id, part: 0)]?.snapshot()
     }
 
-    /// Removes what a stopped download left: its part file and checkpoints.
+    func snapshot(id: Int64, part: Int) -> TransferSnapshot? {
+        transfers[Key(id: id, part: part)]?.snapshot()
+    }
+
+    /// Removes what a stopped download left: its part files and checkpoints.
     public func discard(id: Int64) {
-        if let path = try? store.partPath(id: id), path.hasSuffix("." + PartFile.fileExtension) {
+        for path in ((try? store.partPaths(id: id)) ?? [:]).values where path.hasSuffix("." + PartFile.fileExtension) {
             try? FileManager.default.removeItem(atPath: path)
         }
         try? store.clearHTTPState(id: id)
+        limiter.forget(id)
     }
 
-    private func forget(_ id: Int64) {
-        transfers[id] = nil
+    /// Only if it is still the transfer that finished: the same part may
+    /// already have been started again.
+    private func forget(_ key: Key, _ transfer: HTTPTransfer?) {
+        if let transfer, transfers[key] === transfer { transfers[key] = nil }
     }
+}
+
+/// Lets a transfer's finish callback name the transfer it belongs to.
+private final class TransferBox: @unchecked Sendable {
+    weak var transfer: HTTPTransfer?
 }

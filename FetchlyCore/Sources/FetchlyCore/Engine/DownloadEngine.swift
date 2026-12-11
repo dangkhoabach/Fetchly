@@ -57,6 +57,8 @@ public enum EngineEvent: Sendable, Equatable {
     /// The result is in the output folder and the work folder is gone.
     case completed(id: Int64, outputPath: String)
     case failed(id: Int64, message: String)
+    /// The data is in; what is left is local work such as merging formats.
+    case finishing(id: Int64)
     /// Stopped on request with the work folder kept.
     case paused(id: Int64)
     case canceled(id: Int64)
