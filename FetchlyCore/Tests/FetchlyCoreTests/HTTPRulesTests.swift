@@ -195,6 +195,26 @@ struct TransferPolicyTests {
         #expect(policy.throttled("a.example") == nil, "never below one")
     }
 
+    @Test func aTransferWithoutAConnectionGoesFirst() {
+        let policy = HostPolicy(defaultCap: 2)
+        let transfers = (NSObject(), NSObject())
+        let busy = ObjectIdentifier(transfers.0), late = ObjectIdentifier(transfers.1)
+        #expect(policy.acquire("a.example", for: busy, alone: true))
+        #expect(policy.acquire("a.example", for: busy))
+        #expect(!policy.acquire("a.example", for: late, alone: true), "full: the late one waits in line")
+        #expect(policy.othersWait("a.example", besides: busy))
+        #expect(!policy.othersWait("a.example", besides: late))
+        policy.release("a.example")
+        #expect(!policy.acquire("a.example", for: busy), "a busy transfer can't take the slot from the line")
+        #expect(policy.acquire("a.example", for: late, alone: true))
+        #expect(!policy.othersWait("a.example", besides: busy), "served, out of the line")
+
+        #expect(!policy.acquire("a.example", for: late, alone: true), "full again: back in line")
+        policy.stopWaiting("a.example", for: late)
+        #expect(!policy.othersWait("a.example", besides: busy), "a transfer that ends leaves the line")
+        withExtendedLifetime(transfers) {}
+    }
+
     @Test func progressLooksLikeYtdlp() {
         let progress = DownloadProgress.transfer(written: 512 << 20, total: 1 << 30, bytesPerSecond: Double(8 << 20))
         #expect(progress.percent == "50.0%")

@@ -133,6 +133,13 @@ public struct DownloadRepository: Sendable {
         }
     }
 
+    public func kind(id: Int64) throws -> DownloadKind? {
+        try dbQueue.read { db in
+            try String.fetchOne(db, sql: "SELECT kind FROM downloads WHERE id = ?", arguments: [id])
+                .flatMap(DownloadKind.init(rawValue:))
+        }
+    }
+
     public func outputPath(id: Int64) throws -> String? {
         try dbQueue.read { db in
             try String.fetchOne(db, sql: "SELECT output_path FROM downloads WHERE id = ?", arguments: [id])
@@ -148,10 +155,11 @@ public struct DownloadRepository: Sendable {
     /// Called once at startup, when no process of this session is running
     /// anything yet. A row still downloading or finishing was cut off by a
     /// quit or crash: it becomes `.paused`, and Resume continues it from its
-    /// work folder. Queued rows stay queued and start by themselves. Rows
-    /// written before the queue was kept in the database have no request to
-    /// run again, so those are marked as interrupted, as before.
-    public func reconcileInterrupted() throws {
+    /// work folder, or `.queued` with `resume`, so it continues by itself.
+    /// Queued rows stay queued and start by themselves. Rows written before
+    /// the queue was kept in the database have no request to run again, so
+    /// those are marked as interrupted, as before.
+    public func reconcileInterrupted(resume: Bool = false) throws {
         try dbQueue.write { db in
             try db.execute(
                 sql: """
@@ -159,7 +167,7 @@ public struct DownloadRepository: Sendable {
                     WHERE status IN (?, ?) AND request_json IS NOT NULL
                     """,
                 arguments: [
-                    DownloadStatus.paused.rawValue,
+                    (resume ? DownloadStatus.queued : DownloadStatus.paused).rawValue,
                     DownloadStatus.downloading.rawValue, DownloadStatus.finishing.rawValue,
                 ]
             )
@@ -177,11 +185,67 @@ public struct DownloadRepository: Sendable {
         }
     }
 
+    /// Gives these rows the queue order they are listed in; rows not listed
+    /// keep their places.
+    public func setOrder(_ ids: [Int64]) throws {
+        try dbQueue.write { db in
+            let positions = try Int64.fetchAll(
+                db, sql: "SELECT position FROM downloads WHERE id IN (\(ids.map { _ in "?" }.joined(separator: ",")))",
+                arguments: StatementArguments(ids)
+            ).sorted()
+            for (id, position) in zip(ids, positions) {
+                try db.execute(sql: "UPDATE downloads SET position = ? WHERE id = ?", arguments: [position, id])
+            }
+        }
+    }
+
+    public enum Duplicate: Equatable, Sendable {
+        /// The same link is running, waiting or paused.
+        case inQueue(id: Int64, title: String)
+        /// The same link was downloaded and its file is still there.
+        case downloaded(id: Int64, title: String, path: String)
+    }
+
+    /// An earlier download of the same link that the user would want to know
+    /// about before adding it again.
+    public func duplicate(of url: String) throws -> Duplicate? {
+        let rows = try dbQueue.read { db in
+            try Download.filter(Column("url") == url).order(sql: "id DESC").fetchAll(db)
+        }
+        if let active = rows.first(where: { $0.status.isActive }), let id = active.id {
+            return .inQueue(id: id, title: active.title)
+        }
+        for row in rows where row.status == .completed {
+            if let id = row.id, let path = row.outputPath, FileManager.default.fileExists(atPath: path) {
+                return .downloaded(id: id, title: row.title, path: path)
+            }
+        }
+        return nil
+    }
+
     public func delete(id: Int64) throws {
         _ = try dbQueue.write { db in try Download.deleteOne(db, key: id) }
     }
 
     public func list() throws -> [Download] {
         try dbQueue.read { db in try Download.order(sql: "id DESC").fetchAll(db) }
+    }
+
+    /// The whole list now, then again after every change written through
+    /// this database connection.
+    public func listUpdates() -> AsyncStream<[Download]> {
+        let values = ValueObservation
+            .tracking { db in try Download.order(sql: "id DESC").fetchAll(db) }
+            .removeDuplicates()
+            .values(in: dbQueue)
+        return AsyncStream { continuation in
+            let task = Task {
+                do {
+                    for try await list in values { continuation.yield(list) }
+                } catch {}
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 }

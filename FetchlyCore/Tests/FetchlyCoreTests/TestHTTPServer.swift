@@ -12,6 +12,7 @@ final class TestHTTPServer: @unchecked Sendable {
         var etag: String? = "\"v1\""
         var lastModified: String? = "Wed, 09 Dec 2026 10:00:00 GMT"
         var contentDisposition: String?
+        var contentType = "application/octet-stream"
         /// Omit `Content-Length` (and so the size) on a full reply.
         var hideLength = false
         /// Bytes per second for each reply; nil is as fast as possible.
@@ -32,6 +33,8 @@ final class TestHTTPServer: @unchecked Sendable {
         var redirect = true
         /// Requests without this Basic `Authorization` get 401.
         var basicAuth: (user: String, password: String)?
+        /// Requests are read and never answered.
+        var silent = false
         /// These paths answer 403, like a signed link that expired.
         var forbiddenPaths: Set<String> = []
     }
@@ -162,6 +165,7 @@ final class TestHTTPServer: @unchecked Sendable {
                 return
             }
         }
+        if behavior.silent { return }
         if behavior.forbiddenPaths.contains(path) {
             send(status: "403 Forbidden", headers: ["Content-Length": "0"], body: Data(), on: connection)
             return
@@ -188,7 +192,7 @@ final class TestHTTPServer: @unchecked Sendable {
         if let etag = behavior.etag { common["ETag"] = etag }
         if let lastModified = behavior.lastModified { common["Last-Modified"] = lastModified }
         if let disposition = behavior.contentDisposition { common["Content-Disposition"] = disposition }
-        common["Content-Type"] = "application/octet-stream"
+        common["Content-Type"] = behavior.contentType
 
         var range: ClosedRange<Int>?
         if behavior.supportsRanges, let spec = headers["range"], spec.hasPrefix("bytes=") {

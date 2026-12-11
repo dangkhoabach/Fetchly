@@ -64,10 +64,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// folder indefinitely. `.terminateLater` holds the quit until
     /// `shutdown()` has paused every download (at most a few seconds), then
     /// replies to let AppKit actually terminate. The paused downloads and the
-    /// queue are in the database for the next launch.
+    /// queue are in the database for the next launch, which continues the
+    /// ones that were running unless the setting says otherwise. Sparkle
+    /// quits the app through here too before it installs an update.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         Task {
-            await AppServices.downloadManager.shutdown()
+            await AppServices.downloadManager.shutdown(resumeAtNextLaunch: AppSettings.resumeOnLaunch())
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

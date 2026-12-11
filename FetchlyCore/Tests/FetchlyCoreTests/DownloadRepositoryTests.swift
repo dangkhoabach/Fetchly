@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 import Testing
 @testable import FetchlyCore
@@ -130,5 +131,63 @@ struct DownloadRepositoryTests {
 
         #expect(try repo.list().first?.status == .error)
         #expect(try repo.status(id: id) == .error)
+    }
+    private func queued(_ repo: DownloadRepository, _ url: String) throws -> Int64 {
+        let request = StartDownloadRequest(url: url, title: url, formatSelector: "", outputDir: "/tmp", outputFormat: "")
+        return try repo.insertQueued(request: request, kind: .http, engine: "http")
+    }
+
+    @Test func setOrderMovesOnlyTheListedRows() throws {
+        let repo = try makeRepo()
+        let ids = try ["a", "b", "c", "d"].map { try queued(repo, $0) }
+
+        try repo.setOrder([ids[2], ids[0], ids[1]])
+
+        let order = try repo.queuedCandidates().map(\.id)
+        #expect(order == [ids[2], ids[0], ids[1], ids[3]])
+    }
+
+    @Test func aDuplicateIsALinkInTheQueueOrADownloadedFileStillThere() throws {
+        let repo = try makeRepo()
+        #expect(try repo.duplicate(of: "https://e.com/a") == nil)
+
+        let waiting = try queued(repo, "https://e.com/a")
+        #expect(try repo.duplicate(of: "https://e.com/a") == .inQueue(id: waiting, title: "https://e.com/a"))
+
+        try repo.setStatus(id: waiting, status: .completed)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("dup-\(UUID().uuidString).bin")
+        try repo.setOutputPath(id: waiting, outputPath: file.path)
+        #expect(try repo.duplicate(of: "https://e.com/a") == nil, "the file is gone")
+
+        try Data("x".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(try repo.duplicate(of: "https://e.com/a") == .downloaded(id: waiting, title: "https://e.com/a", path: file.path))
+
+        try repo.setStatus(id: try queued(repo, "https://e.com/b"), status: .error)
+        #expect(try repo.duplicate(of: "https://e.com/b") == nil, "a failed download is no duplicate")
+    }
+
+    @Test func anInterruptedDownloadCanGoBackInTheQueue() throws {
+        let repo = try makeRepo()
+        let cut = try queued(repo, "https://e.com/a")
+        try repo.setStatus(id: cut, status: .downloading)
+        let held = try queued(repo, "https://e.com/b")
+        try repo.setStatus(id: held, status: .paused)
+
+        try repo.reconcileInterrupted(resume: true)
+
+        #expect(try repo.status(id: cut) == .queued)
+        #expect(try repo.status(id: held) == .paused, "a pause the user chose stays")
+    }
+    @Test func listUpdatesFollowEveryWrite() async throws {
+        let repo = try makeRepo()
+        var updates = repo.listUpdates().makeAsyncIterator()
+        #expect(await updates.next()?.isEmpty == true)
+
+        let id = try queued(repo, "https://e.com/a")
+        #expect(await updates.next()?.map(\.id) == [id])
+
+        try repo.setStatus(id: id, status: .paused)
+        #expect(await updates.next()?.first?.status == .paused)
     }
 }

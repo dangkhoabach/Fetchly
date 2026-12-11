@@ -143,6 +143,7 @@ private struct DownloadRow: View {
     /// otherwise.
     private var detail: String {
         if download.status == .paused { return t("queue.paused") }
+        if download.status == .finishing { return t("queue.finishing") }
         guard download.status == .downloading else { return t("menubar.waiting") }
         guard let id = download.id, let progress = DownloadEventCenter.shared.progressById[id] else { return t("menubar.starting") }
         return [progress.percent, progress.speed].filter { !$0.isEmpty }.joined(separator: " · ")

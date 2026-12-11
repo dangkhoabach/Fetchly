@@ -120,25 +120,58 @@ final class HostPolicy: @unchecked Sendable {
     private let lock = NSLock()
     private var caps: [String: Int] = [:]
     private var inUse: [String: Int] = [:]
-    private let defaultCap: Int
+    private var defaultCap: Int
+    /// Transfers with no connection that wait for a slot of the host. While
+    /// one waits, the others take no more slots, so a download that starts
+    /// while the host is busy isn't left without any.
+    private var waiting: [String: Set<ObjectIdentifier>] = [:]
 
     init(defaultCap: Int = HostPolicy.defaultCap, knownCaps: [String: Int] = [:]) {
         self.defaultCap = defaultCap
         self.caps = knownCaps
     }
 
-    func cap(for host: String) -> Int {
-        lock.withLock { caps[host] ?? defaultCap }
+    /// The user's ceiling; a lower cap learned from a host still holds.
+    func setDefaultCap(_ cap: Int) {
+        lock.withLock { defaultCap = max(1, cap) }
     }
 
-    /// Takes a connection slot for the host, or says there is none.
-    func acquire(_ host: String) -> Bool {
+    func cap(for host: String) -> Int {
+        lock.withLock { min(caps[host] ?? defaultCap, defaultCap) }
+    }
+
+    /// Takes a connection slot for the host, or says there is none. A
+    /// transfer asking for its first connection (`alone`) waits in line
+    /// when there is none; the others' requests give way to that line.
+    func acquire(_ host: String, for transfer: ObjectIdentifier? = nil, alone: Bool = false) -> Bool {
         lock.withLock {
-            let cap = caps[host] ?? defaultCap
-            guard inUse[host, default: 0] < cap else { return false }
+            let cap = min(caps[host] ?? defaultCap, defaultCap)
+            var others = waiting[host, default: []]
+            if let transfer { others.remove(transfer) }
+            guard inUse[host, default: 0] < cap, alone || others.isEmpty else {
+                if alone, let transfer { waiting[host, default: []].insert(transfer) }
+                return false
+            }
+            if let transfer { removeWaiter(transfer, of: host) }
             inUse[host, default: 0] += 1
             return true
         }
+    }
+
+    /// Whether another transfer waits in line for this host.
+    func othersWait(_ host: String, besides transfer: ObjectIdentifier) -> Bool {
+        lock.withLock { !(waiting[host, default: []].subtracting([transfer]).isEmpty) }
+    }
+
+    /// For a transfer that ends while it waits in line.
+    func stopWaiting(_ host: String, for transfer: ObjectIdentifier) {
+        lock.withLock { removeWaiter(transfer, of: host) }
+    }
+
+    /// Call with `lock` held.
+    private func removeWaiter(_ transfer: ObjectIdentifier, of host: String) {
+        waiting[host]?.remove(transfer)
+        if waiting[host]?.isEmpty == true { waiting[host] = nil }
     }
 
     func release(_ host: String) {
@@ -182,7 +215,7 @@ extension DownloadProgress {
         return DownloadProgress(percent: percent, speed: speed, eta: eta)
     }
 
-    static func formatBytes(_ bytes: Double) -> String {
+    public static func formatBytes(_ bytes: Double) -> String {
         let units = ["B", "KiB", "MiB", "GiB", "TiB"]
         var value = bytes
         var unit = 0

@@ -63,7 +63,6 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         panel.setFrameOrigin(NSPoint(x: x, y: anchor.minY - size.height - 6))
         panel.makeKeyAndOrderFront(nil)
         button.highlight(true)
-        MenuBarStatsViewModel.shared.refresh()
     }
 
     func closePanel() {

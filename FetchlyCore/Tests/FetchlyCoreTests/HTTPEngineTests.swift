@@ -113,10 +113,63 @@ struct HTTPEngineTests {
         #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(server.body))
     }
 
-    @Test func aServerWithoutRangesGetsOneConnection() async throws {
-        let server = try TestHTTPServer(body: TestHTTPServer.content(size: 2 << 20), behavior: .init(supportsRanges: false))
+    @Test func aDownloadThatStartsWhileTheHostIsBusyStillGetsAConnection() async throws {
+        let slow = try TestHTTPServer(body: TestHTTPServer.content(size: 4 << 20), behavior: .init(bytesPerSecond: 256 << 10))
+        let plain = try TestHTTPServer(body: TestHTTPServer.content(size: 300_000), behavior: .init(supportsRanges: false))
+        defer { slow.stop(); plain.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        var settings = Self.settings()
+        settings.connections = 2
+        // Both servers are on 127.0.0.1, so they share its two slots.
+        let first = try harness(url: slow.url, settings: settings, fileName: "slow.bin", perHost: 2)
+        let request = StartDownloadRequest(
+            url: plain.url.absoluteString, title: "file", formatSelector: "", outputDir: outputDir.path, outputFormat: "",
+            fileName: "plain.bin"
+        )
+        let secondId = try first.repo.insertQueued(request: request, kind: .http, engine: "http")
+
+        try await first.engine.start(first.job)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(await first.engine.snapshot(id: first.id)?.connections == 2, "the first download holds both slots")
+        try await first.engine.start(DownloadJob(id: secondId, request: request, workDir: outputDir))
+
+        let ended = await withTaskGroup(of: EngineEvent?.self) { group in
+            group.addTask {
+                for await event in first.engine.events {
+                    switch event {
+                    case .progress: continue
+                    default: return event
+                    }
+                }
+                return nil
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(6))
+                return nil
+            }
+            let event = await group.next() ?? nil
+            group.cancelAll()
+            return event
+        }
+        guard case .completed(let id, let path) = ended else {
+            Issue.record("expected the second download to finish, got \(String(describing: ended))")
+            return
+        }
+        #expect(id == secondId, "the late download doesn't wait for the long one")
+        #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(plain.body))
+        await first.engine.cancel(id: first.id, deleteData: true)
+    }
+
+    @Test(arguments: [false, true])
+    func aServerWithoutRangesGetsOneConnection(automatic: Bool) async throws {
+        // Slow enough for automatic mode to try growing several times.
+        let server = try TestHTTPServer(
+            body: TestHTTPServer.content(size: 2 << 20), behavior: .init(supportsRanges: false, bytesPerSecond: 1_500_000)
+        )
         defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
-        let h = try harness(url: server.url, fileName: "plain.bin")
+        var settings = Self.settings()
+        settings.automatic = automatic
+        settings.growthInterval = 0.2
+        let h = try harness(url: server.url, settings: settings, fileName: "plain.bin")
 
         try await h.engine.start(h.job)
         let path = try #require(completedPath(await outcome(of: h)))
@@ -304,6 +357,31 @@ struct HTTPEngineTests {
         #expect(elapsed > .milliseconds(1300), "3 MiB at 2 MiB/s is 1.5 s")
         #expect(elapsed < .seconds(4))
         #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(server.body))
+    }
+
+    /// A limit set during a download holds from then on, without the bursts
+    /// of what the sockets of earlier, longer requests had buffered.
+    @Test func aLimitSetDuringADownloadHoldsWithoutBursts() async throws {
+        let server = try TestHTTPServer(body: TestHTTPServer.content(size: 32 << 20), behavior: .init(bytesPerSecond: 6 << 20))
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let h = try harness(url: server.url)
+        try await h.engine.start(h.job)
+        try await Task.sleep(for: .milliseconds(800))
+        await h.engine.setSpeedLimit(1 << 20)
+        try await Task.sleep(for: .milliseconds(500))
+
+        var samples: [Int64] = []
+        for _ in 0..<13 {
+            samples.append(await h.engine.snapshot(id: h.id)?.downloadedBytes ?? 0)
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        await h.engine.cancel(id: h.id, deleteData: true)
+        let steps = zip(samples, samples.dropFirst()).map { $1 - $0 }
+        // At most one piece cut to the limit per connection lands at once:
+        // four of 256 KiB. Before, the held sockets poured several MiB.
+        #expect(steps.max() ?? 0 <= 3 << 19, "no burst of what the sockets buffered: \(steps)")
+        #expect(samples.last! - samples.first! < 9 << 19, "about 3 MiB in three seconds: \(steps)")
+        #expect(samples.last! - samples.first! > 1 << 20, "and it keeps going: \(steps)")
     }
 
     /// A connection held back by the limit still notices a pause.

@@ -125,4 +125,63 @@ struct DownloadManagerQueueTests {
 
         await manager.shutdown()
     }
+    @Test func startNowRunsPastTheLimit() async throws {
+        let repo = try makeRepo()
+        let manager = DownloadManager(
+            ytdlpURL: try fakeExecutable(script: "sleep 30"), ffmpegURL: nil, downloadRepo: repo, maxConcurrent: 1
+        )
+        let running = try await manager.start(request("running"))
+        let waiting = try await manager.start(request("waiting"))
+        #expect(try repo.status(id: waiting) == .queued)
+
+        #expect(await manager.startNow(downloadId: waiting))
+        #expect(try repo.status(id: waiting) == .downloading)
+        #expect(try repo.status(id: running) == .downloading, "the one already running goes on")
+        #expect(await !manager.startNow(downloadId: waiting), "already running")
+        await manager.shutdown()
+    }
+
+    @Test func pauseAllHoldsEverythingAndResumeAllBringsItBack() async throws {
+        let repo = try makeRepo()
+        let manager = DownloadManager(
+            ytdlpURL: try fakeExecutable(script: "sleep 30"), ffmpegURL: nil, downloadRepo: repo, maxConcurrent: 1
+        )
+        let running = try await manager.start(request("running"))
+        let waiting = try await manager.start(request("waiting"))
+
+        await manager.pauseAll()
+        try await waitUntil { try repo.status(id: running) == .paused }
+        #expect(try repo.status(id: waiting) == .paused)
+
+        await manager.resumeAll()
+        #expect(try repo.status(id: running) == .downloading, "the first in the queue takes the slot")
+        #expect(try repo.status(id: waiting) == .queued)
+        await manager.shutdown()
+    }
+
+    @Test func quittingCanLeaveRunningDownloadsToContinueAtTheNextLaunch() async throws {
+        let repo = try makeRepo()
+        let manager = DownloadManager(
+            ytdlpURL: try fakeExecutable(script: "sleep 30"), ffmpegURL: nil, downloadRepo: repo, maxConcurrent: 1
+        )
+        let running = try await manager.start(request("running"))
+        let held = try await manager.start(request("held"))
+        await manager.pause(downloadId: held)
+
+        await manager.shutdown(resumeAtNextLaunch: true)
+
+        #expect(try repo.status(id: running) == .queued)
+        #expect(try repo.status(id: held) == .paused)
+    }
+
+    private func waitUntil(_ condition: () throws -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while try !condition() {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("timed out")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
 }

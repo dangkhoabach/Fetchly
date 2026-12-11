@@ -1,8 +1,10 @@
+import AppKit
 import FetchlyCore
 import SwiftUI
 
 struct QueueView: View {
     @State private var viewModel = QueueViewModel()
+    @Bindable private var navigation = AppNavigationState.shared
     private var eventCenter: DownloadEventCenter { DownloadEventCenter.shared }
 
     var body: some View {
@@ -16,13 +18,50 @@ struct QueueView: View {
                 // rows get the system's native background/hover/separator
                 // chrome — and, on macOS 26+, the Liquid Glass sidebar/list
                 // material automatically, with no styling of our own.
-                List(viewModel.downloads) { download in
-                    row(download)
+                List {
+                    if !viewModel.started.isEmpty {
+                        Section(t("queue.section.started")) {
+                            ForEach(viewModel.started) { row($0) }
+                        }
+                    }
+                    if !viewModel.waiting.isEmpty {
+                        // Only the waiting ones can be reordered: the order is
+                        // which starts next.
+                        Section(t("queue.section.waiting")) {
+                            ForEach(viewModel.waiting) { row($0) }
+                                .onMove { viewModel.moveWaiting(from: $0, to: $1) }
+                        }
+                    }
                 }
                 .listStyle(.inset)
             }
         }
+        .toolbar {
+            // Same guard as Home's toolbar: every tab stays mounted.
+            if navigation.selectedSection == .queue {
+                ToolbarItemGroup(placement: .automatic) {
+                    Button {
+                        Task { await viewModel.pauseAll() }
+                    } label: {
+                        Label(t("queue.pauseAll"), systemImage: "pause.circle")
+                    }
+                    .help(t("queue.pauseAll"))
+                    .disabled(!viewModel.downloads.contains { $0.status == .downloading || $0.status == .queued })
+                    Button {
+                        Task { await viewModel.resumeAll() }
+                    } label: {
+                        Label(t("queue.resumeAll"), systemImage: "play.circle")
+                    }
+                    .help(t("queue.resumeAll"))
+                    .disabled(!viewModel.downloads.contains { $0.status == .paused })
+                }
+            }
+        }
         .task { viewModel.start() }
+        .task(id: navigation.selectedSection == .queue) {
+            guard navigation.selectedSection == .queue else { return }
+            await viewModel.followSnapshots()
+        }
     }
 
     private func percent(from progress: DownloadProgress?) -> Double {
@@ -34,59 +73,142 @@ struct QueueView: View {
         return Double(cleaned) ?? 0
     }
 
+    /// In the same units as the speed beside it.
+    private static func bytes(_ count: Int64) -> String {
+        DownloadProgress.formatBytes(Double(count))
+    }
+
     @ViewBuilder
     private func row(_ download: Download) -> some View {
         let id = download.id ?? -1
-        let progress = eventCenter.progressById[id]
-        let isQueued = download.status == .queued
-        let isPaused = download.status == .paused
+        let snapshot = viewModel.snapshots[id]
+        let progress = snapshot?.progress ?? eventCenter.progressById[id]
 
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(download.title).font(.callout).lineLimit(1)
+            HStack(spacing: 10) {
+                Image(systemName: download.kind == .http ? "doc" : "play.rectangle")
+                    .foregroundStyle(.secondary)
+                Text(download.title.isEmpty ? download.url : download.title).font(.callout).lineLimit(1)
                 Spacer()
-                // Nothing to pause until it has actually started — the button
-                // would be a permanent no-op on a queued row.
-                if !isQueued {
-                    Button {
-                        Task { await viewModel.togglePause(download) }
-                    } label: {
-                        Image(systemName: isPaused ? "play.fill" : "pause.fill")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(isPaused ? t("queue.resume") : t("queue.pause"))
-                }
-                Button {
-                    Task { await viewModel.cancel(id) }
-                } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("queue.cancel"))
+                buttons(download)
             }
 
-            if isQueued {
+            switch download.status {
+            case .queued:
                 // A determinate 0% bar would read as "started but stuck".
                 Text(t("queue.waiting")).font(.caption).foregroundStyle(.secondary)
-            } else if isPaused {
-                // yt-dlp reports no byte counts, so there is no honest bar to
-                // freeze here; the download continues from its data on Resume.
+            case .paused:
+                // The download continues from its data on Resume.
                 Text(t("queue.paused")).font(.caption).foregroundStyle(.secondary)
-            } else {
-                ProgressView(value: percent(from: progress), total: 100)
-                HStack {
-                    Text(progress?.percent.trimmingCharacters(in: .whitespaces) ?? "0%")
-                    Spacer()
-                    Text(progress?.speed.trimmingCharacters(in: .whitespaces) ?? "")
-                    Spacer()
-                    if let eta = progress?.eta.trimmingCharacters(in: .whitespaces), !eta.isEmpty {
-                        Text(t("queue.eta", ["eta": eta]))
-                    }
+            case .finishing:
+                ProgressView().progressViewStyle(.linear)
+                Text(t("queue.finishing")).font(.caption).foregroundStyle(.secondary)
+            default:
+                if let written = snapshot?.downloadedBytes, let total = snapshot?.totalBytes, total > 0 {
+                    ProgressView(value: Double(min(written, total)), total: Double(total))
+                } else if snapshot?.downloadedBytes != nil {
+                    // Bytes without a size: the server didn't say how big.
+                    ProgressView().progressViewStyle(.linear)
+                } else {
+                    ProgressView(value: percent(from: progress), total: 100)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                details(snapshot: snapshot, progress: progress)
             }
         }
         .padding(.vertical, 6)
+        .contextMenu { menuItems(download) }
+    }
+
+    /// Bytes or percent, speed, connections and time left, then a warning
+    /// for a file that would start over after a pause.
+    @ViewBuilder
+    private func details(snapshot: TransferSnapshot?, progress: DownloadProgress?) -> some View {
+        HStack(spacing: 12) {
+            if let written = snapshot?.downloadedBytes {
+                if let total = snapshot?.totalBytes, total > 0 {
+                    Text(t("queue.bytesOf", ["done": Self.bytes(written), "total": Self.bytes(total)]))
+                } else {
+                    Text(Self.bytes(written))
+                }
+            } else {
+                Text(progress?.percent.trimmingCharacters(in: .whitespaces) ?? "0%")
+            }
+            if let speed = progress?.speed.trimmingCharacters(in: .whitespaces), !speed.isEmpty {
+                Text(speed)
+            }
+            if let connections = snapshot?.connections, connections > 1 {
+                Text(t("queue.connections", ["count": "\(connections)"]))
+            } else if snapshot?.connections == 0, snapshot?.downloadedBytes != nil {
+                // Every connection to this server is taken by other downloads.
+                Text(t("queue.waitingForServer"))
+            }
+            Spacer()
+            if let eta = progress?.eta.trimmingCharacters(in: .whitespaces), !eta.isEmpty {
+                Text(t("queue.eta", ["eta": eta]))
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        if snapshot?.canResume == false {
+            Label(t("queue.cantResume"), systemImage: "exclamationmark.triangle")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+
+    @ViewBuilder
+    private func buttons(_ download: Download) -> some View {
+        let id = download.id ?? -1
+        HStack(spacing: 12) {
+            if download.status == .queued || download.status == .paused {
+                Button {
+                    Task { await viewModel.startNow(id) }
+                } label: {
+                    Image(systemName: "bolt.fill")
+                }
+                .help(t("queue.startNow"))
+                .accessibilityLabel(t("queue.startNow"))
+            }
+            // Nothing to pause until it has actually started; a finishing
+            // download only merges what it already has.
+            if download.status == .downloading || download.status == .paused || download.status == .queued {
+                let isPaused = download.status == .paused
+                Button {
+                    Task { await viewModel.togglePause(download) }
+                } label: {
+                    Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                }
+                .help(isPaused ? t("queue.resume") : t("queue.pause"))
+                .accessibilityLabel(isPaused ? t("queue.resume") : t("queue.pause"))
+            }
+            Button {
+                Task { await viewModel.cancel(id) }
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .help(t("queue.cancel"))
+            .accessibilityLabel(t("queue.cancel"))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func menuItems(_ download: Download) -> some View {
+        let id = download.id ?? -1
+        if download.status == .queued || download.status == .paused {
+            Button(t("queue.startNow")) { Task { await viewModel.startNow(id) } }
+        }
+        if download.status == .paused {
+            Button(t("queue.resume")) { Task { await viewModel.togglePause(download) } }
+        } else if download.status == .downloading || download.status == .queued {
+            Button(t("queue.pause")) { Task { await viewModel.togglePause(download) } }
+        }
+        Button(t("queue.copyLink")) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(download.url, forType: .string)
+        }
+        Divider()
+        Button(t("queue.cancel"), role: .destructive) { Task { await viewModel.cancel(id) } }
     }
 }

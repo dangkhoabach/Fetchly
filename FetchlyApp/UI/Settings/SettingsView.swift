@@ -22,6 +22,10 @@ struct SettingsView: View {
     @AppStorage("dkb-downloader:clipboardSuggestions") private var clipboardSuggestions = true
     @AppStorage("dkb-downloader:rateLimitMBs") private var rateLimitMBs = 0
     @AppStorage("dkb-downloader:subtitleLanguages") private var subtitleLanguages = "en,vi"
+    @AppStorage("dkb-downloader:httpConnections") private var httpConnections = 0
+    @AppStorage("dkb-downloader:perHostConnections") private var perHostConnections = 8
+    @AppStorage("dkb-downloader:resumeOnLaunch") private var resumeOnLaunch = true
+    @AppStorage("dkb-downloader:preventSleep") private var preventSleep = true
 
     @State private var ytdlpVersion: String?
     @State private var checkingYtdlpUpdate = false
@@ -80,10 +84,31 @@ struct SettingsView: View {
                 Text(t("settings.clipboardSuggestionsHint")).font(.caption).foregroundStyle(.secondary)
                 Picker(t("settings.rateLimit"), selection: $rateLimitMBs) {
                     Text(t("settings.rateLimit.unlimited")).tag(0)
-                    ForEach([1, 2, 5, 10], id: \.self) { megabytes in
+                    ForEach([1, 2, 5, 10, 20, 50], id: \.self) { megabytes in
                         Text("\(megabytes) MB/s").tag(megabytes)
                     }
                 }
+                .onChange(of: rateLimitMBs) { _, _ in
+                    Task { await AppServices.downloadManager.setSpeedLimit(AppSettings.speedLimitBytes()) }
+                }
+                Text(t("settings.rateLimitHint")).font(.caption).foregroundStyle(.secondary)
+                Picker(t("settings.connections"), selection: $httpConnections) {
+                    Text(t("settings.connections.automatic")).tag(0)
+                    ForEach([1, 2, 3, 4, 6, 8, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+                }
+                .onChange(of: httpConnections) { _, _ in
+                    Task { await AppServices.downloadManager.setHTTPConnections(AppSettings.httpConnections()) }
+                }
+                Picker(t("settings.perHostConnections"), selection: $perHostConnections) {
+                    ForEach([1, 2, 4, 6, 8, 12, 16], id: \.self) { Text("\($0)").tag($0) }
+                }
+                .onChange(of: perHostConnections) { _, value in
+                    Task { await AppServices.downloadManager.setPerHostConnections(value) }
+                }
+                Text(t("settings.connectionsHint")).font(.caption).foregroundStyle(.secondary)
+                Toggle(t("settings.resumeOnLaunch"), isOn: $resumeOnLaunch)
+                Toggle(t("settings.preventSleep"), isOn: $preventSleep)
+                    .onChange(of: preventSleep) { _, _ in DownloadListStore.shared.updateSleepActivity() }
                 Toggle(t("settings.embedMetadata"), isOn: $embedMetadata)
                 Text(t("settings.embedMetadataHint")).font(.caption).foregroundStyle(.secondary)
                 // Only has an effect with embedding on — that's what pulls

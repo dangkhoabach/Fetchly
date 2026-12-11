@@ -19,7 +19,9 @@ enum AppServices {
         ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, downloadRepo: downloadRepo,
         maxConcurrent: AppSettings.maxConcurrentDownloads(),
         partialsDirectory: AppDatabaseLocation.partialsDirectory(),
-        userAgent: userAgent, httpCredentials: KeychainHTTPCredentials()
+        userAgent: userAgent, httpConnections: AppSettings.httpConnections(),
+        perHostConnections: AppSettings.perHostConnections(), httpCredentials: KeychainHTTPCredentials(),
+        resumeInterrupted: AppSettings.resumeOnLaunch()
     )
 
     /// Sent with file downloads, so a server's logs show which app asked.

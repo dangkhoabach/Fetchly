@@ -20,6 +20,10 @@ enum AppSettings {
         static let clipboardSuggestions = "dkb-downloader:clipboardSuggestions"
         static let rateLimitMBs = "dkb-downloader:rateLimitMBs"
         static let subtitleLanguages = "dkb-downloader:subtitleLanguages"
+        static let httpConnections = "dkb-downloader:httpConnections"
+        static let perHostConnections = "dkb-downloader:perHostConnections"
+        static let resumeOnLaunch = "dkb-downloader:resumeOnLaunch"
+        static let preventSleep = "dkb-downloader:preventSleep"
     }
 
     /// Falls back to the OS Downloads folder and persists it the first time
@@ -135,6 +139,35 @@ enum AppSettings {
     static func rateLimit() -> String? {
         let megabytesPerSecond = defaults.integer(forKey: Keys.rateLimitMBs)
         return megabytesPerSecond > 0 ? "\(megabytesPerSecond)M" : nil
+    }
+
+    /// The same limit in bytes per second, over all downloads together.
+    static func speedLimitBytes() -> Int64? {
+        let megabytesPerSecond = defaults.integer(forKey: Keys.rateLimitMBs)
+        return megabytesPerSecond > 0 ? Int64(megabytesPerSecond) << 20 : nil
+    }
+
+    /// Connections per file download; nil (0 or absent) adjusts them.
+    static func httpConnections() -> Int? {
+        let stored = defaults.integer(forKey: Keys.httpConnections)
+        return stored > 0 ? stored : nil
+    }
+
+    /// Most connections to one server over all downloads; 8 by default.
+    static func perHostConnections() -> Int {
+        let stored = defaults.integer(forKey: Keys.perHostConnections)
+        return stored > 0 ? stored : 8
+    }
+
+    /// Downloads running when the app quit continue at the next launch. On
+    /// by default; absent means "never set".
+    static func resumeOnLaunch() -> Bool {
+        defaults.object(forKey: Keys.resumeOnLaunch) == nil ? true : defaults.bool(forKey: Keys.resumeOnLaunch)
+    }
+
+    /// The Mac stays awake while something downloads. On by default.
+    static func preventSleep() -> Bool {
+        defaults.object(forKey: Keys.preventSleep) == nil ? true : defaults.bool(forKey: Keys.preventSleep)
     }
 
     /// Only used when metadata embedding is on, which is what pulls subtitles

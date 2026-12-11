@@ -208,12 +208,27 @@ final class HTTPTransfer: @unchecked Sendable {
     /// changed under it or a Mac that woke up: not a failure, so it uses no
     /// attempt. A file without ranges starts over; it can't do otherwise.
     func reconnect() {
+        lock.withLock { reopenConnections() }
+    }
+
+    /// A new speed limit: requests made before it can be as long as the
+    /// file, and what their sockets buffer while held arrives in bursts of
+    /// megabytes. Opened again, they ask for pieces cut to the limit. A file
+    /// without ranges keeps its one request; opening it again would start
+    /// the file over.
+    func limitChanged() {
         lock.withLock {
-            guard stopReason == nil else { return }
-            for connection in connections.values where connection.hasTask {
-                connection.failure = .reconnect
-                connection.cancelRequest()
-            }
+            guard ranged else { return }
+            reopenConnections()
+        }
+    }
+
+    /// Call with `lock` held.
+    private func reopenConnections() {
+        guard stopReason == nil else { return }
+        for connection in connections.values where connection.hasTask {
+            connection.failure = .reconnect
+            connection.cancelRequest()
         }
     }
 
@@ -364,7 +379,7 @@ final class HTTPTransfer: @unchecked Sendable {
     /// a free slot and there is work worth a connection.
     @discardableResult
     private func addConnection() -> Bool {
-        guard stopReason == nil, hosts.acquire(host) else { return false }
+        guard stopReason == nil, takeSlot(keeping: false) else { return false }
         let busy = Set(connections.values.map(\.segmentIndex)).union(pendingRetries.values.map(\.segmentIndex))
         guard let index = SegmentPlanner.nextWork(segments: &segments, busy: busy, minimumSplit: settings.minimumSplit) else {
             hosts.release(host)
@@ -405,6 +420,14 @@ final class HTTPTransfer: @unchecked Sendable {
     private func retire(_ connection: SegmentConnection) {
         connections[ObjectIdentifier(connection)] = nil
         connection.close()
+    }
+
+    /// A slot of the host for one more request. A transfer that would have
+    /// no other connection waits in line for it; `keeping` is a connection
+    /// that ended and goes on, still counted in `connections`.
+    private func takeSlot(keeping: Bool) -> Bool {
+        let others = connections.count - (keeping ? 1 : 0)
+        return hosts.acquire(host, for: ObjectIdentifier(self), alone: others <= 0 && pendingRetries.isEmpty)
     }
 
     // MARK: - Delegate callbacks
@@ -533,9 +556,9 @@ final class HTTPTransfer: @unchecked Sendable {
             switch failure {
             case nil:
                 connection.attempts = 0
-                if !segment.isDone, hosts.acquire(host) {
+                if !segment.isDone, takeSlot(keeping: true) {
                     beginRequest(on: connection)
-                } else if segment.isDone, hosts.acquire(host) {
+                } else if segment.isDone, takeSlot(keeping: true) {
                     let busy = Set(connections.values.filter { $0 !== connection }.map(\.segmentIndex))
                         .union(pendingRetries.values.map(\.segmentIndex))
                     if let next = SegmentPlanner.nextWork(segments: &segments, busy: busy, minimumSplit: settings.minimumSplit) {
@@ -578,7 +601,7 @@ final class HTTPTransfer: @unchecked Sendable {
                 lastFailureAt = ProcessInfo.processInfo.systemUptime
                 scheduleRetry(connection, retryAfter: retryAfter, message: message, status: status)
             case .reconnect:
-                if hosts.acquire(host) {
+                if takeSlot(keeping: true) {
                     beginRequest(on: connection)
                 } else {
                     retire(connection)
@@ -627,7 +650,7 @@ final class HTTPTransfer: @unchecked Sendable {
                     finish = self.stopReason != nil && self.connections.isEmpty && self.pendingRetries.isEmpty
                     return
                 }
-                guard self.stopReason == nil, self.hosts.acquire(self.host) else {
+                guard self.stopReason == nil, self.takeSlot(keeping: false) else {
                     connection.close()
                     return
                 }
@@ -667,9 +690,17 @@ final class HTTPTransfer: @unchecked Sendable {
                 connection.failure = .stalled
                 connection.cancelRequest()
             }
+            // Another download to the host waits for its first connection:
+            // one of these gives its slot back, a tick at a time.
+            if connections.count > 1, hosts.othersWait(host, besides: ObjectIdentifier(self)),
+               let yielding = connections.values.first(where: { $0.hasTask && $0.failure == nil }) {
+                yielding.failure = .reconnect
+                yielding.cancelRequest()
+            }
             // Top up to the wanted number after a failure has had time to settle,
-            // and when another download to the same host freed a slot.
-            if ranged, connections.count < wantedConnections, now - lastFailureAt > 5 {
+            // and when another download to the same host freed a slot; also
+            // the first connection, when the host had none free at the start.
+            if connections.count < wantedConnections, now - lastFailureAt > 5 {
                 while connections.count < wantedConnections, addConnection() {}
             }
             return (SegmentPlanner.written(segments), self.total, connections.count)
@@ -703,7 +734,8 @@ final class HTTPTransfer: @unchecked Sendable {
                 growth = nil
                 return
             }
-            guard !growthStopped, wantedConnections < settings.connections, connectionCount == wantedConnections else { return }
+            // Without ranges a second connection has nothing it could fetch.
+            guard ranged, !growthStopped, wantedConnections < settings.connections, connectionCount == wantedConnections else { return }
             guard let last = growth else {
                 growth = (now, written, nil)
                 return
@@ -754,6 +786,7 @@ final class HTTPTransfer: @unchecked Sendable {
             }
             timer?.cancel()
             timer = nil
+            hosts.stopWaiting(host, for: ObjectIdentifier(self))
             return reason
         }
         guard let reason else { return }

@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 struct BatchItem: Identifiable {
-    enum Status { case pending, working, done, error }
+    enum Status { case pending, working, done, skipped, error }
 
     let id = UUID()
     var url: String
@@ -42,6 +42,19 @@ final class HomeViewModel {
     /// site change looks like the app silently getting worse.
     private(set) var fetchWarnings: [String] = []
 
+    /// A link the server sent as a file: the File card replaces the format list.
+    private(set) var fileLink: FileLinkInfo?
+    var fileName = ""
+    var fileOutputDir = ""
+    var fileChecksum = ""
+    /// yt-dlp couldn't read the page; this link can still be fetched as it is.
+    private(set) var plainFileOffer: String?
+
+    /// An earlier download of the link about to start, and the start that
+    /// waits for the user's answer.
+    private(set) var duplicate: DownloadRepository.Duplicate?
+    private var startAfterDuplicate: (() async -> Void)?
+
     var batchMode = false
     var batchText = ""
     var batchItems: [BatchItem] = []
@@ -69,24 +82,6 @@ final class HomeViewModel {
         let hasList = items.contains { $0.name == "list" }
         let hasV = items.contains { $0.name == "v" }
         return hasList && !hasV
-    }
-
-    private static let platformPatterns: [(suffixes: [String], label: String)] = [
-        (["youtube.com", "youtu.be"], "YouTube"),
-        (["facebook.com", "fb.watch"], "Facebook"),
-        (["instagram.com"], "Instagram"),
-        (["tiktok.com"], "TikTok"),
-        (["twitter.com", "x.com"], "Twitter/X"),
-    ]
-
-    /// yt-dlp already handles extraction for all of these — this is purely a
-    /// UI label, no backend difference. Mirrors `Home.tsx::detectPlatform`.
-    private func detectPlatform(_ rawUrl: String) -> String? {
-        guard let host = URLComponents(string: rawUrl)?.host?.lowercased() else { return nil }
-        for (suffixes, label) in Self.platformPatterns {
-            if suffixes.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) { return label }
-        }
-        return nil
     }
 
     /// The last clipboard value offered, so returning to the app repeatedly
@@ -154,7 +149,9 @@ final class HomeViewModel {
         loading = true
         info = nil
         fetchedUrl = nil
-        platform = detectPlatform(trimmed)
+        fileLink = nil
+        plainFileOffer = nil
+        platform = LinkResolver.platform(of: trimmed)
         selectedFormatId = nil
         fetchWarnings = []
         // Only the fetch that is still current may clear `loading`. When
@@ -165,6 +162,20 @@ final class HomeViewModel {
         // in flight. A cancelled task's flag is cleared by `cancelFetch`
         // instead.
         defer { if !Task.isCancelled { loading = false } }
+
+        // A file goes straight to the File card; a page goes on to yt-dlp.
+        switch await LinkResolver.resolve(trimmed, userAgent: AppServices.userAgent, credentials: KeychainHTTPCredentials()) {
+        case .torrent:
+            guard !Task.isCancelled else { return }
+            errorMessage = t("home.torrentLater")
+            return
+        case .file(let link):
+            guard !Task.isCancelled else { return }
+            showFileCard(link)
+            return
+        case .media:
+            guard !Task.isCancelled else { return }
+        }
 
         do {
             let fetched = try await ytdlpClient.fetchVideoInfo(
@@ -184,7 +195,77 @@ final class HomeViewModel {
             // exit; that's the user's own doing, not something to report.
             guard !Task.isCancelled else { return }
             errorMessage = errorText(for: error, fallbackKey: "home.fetchError")
+            if "\(error)".contains("Unsupported URL") { plainFileOffer = trimmed }
         }
+    }
+
+    private func showFileCard(_ link: FileLinkInfo) {
+        fileLink = link
+        fileName = link.fileName
+        fileOutputDir = AppSettings.ensureOutputDir()
+        fileChecksum = ""
+        try? urlHistoryRepo.upsert(url: link.url, title: link.fileName)
+    }
+
+    /// Downloads the link yt-dlp couldn't read as it is, named by the server.
+    func downloadPlainFile() async {
+        guard let url = plainFileOffer else { return }
+        let request = StartDownloadRequest(
+            url: url, title: URL(string: url)?.lastPathComponent ?? url, formatSelector: "",
+            outputDir: AppSettings.ensureOutputDir(), outputFormat: ""
+        )
+        await startChecked(request, kind: .http)
+    }
+
+    func downloadFile() async {
+        guard let link = fileLink else { return }
+        let name = fileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let checksumText = fileChecksum.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard checksumText.isEmpty || Checksum(checksumText) != nil else {
+            errorMessage = t("home.checksumInvalid")
+            return
+        }
+        errorMessage = nil
+        let request = StartDownloadRequest(
+            url: link.url, title: name.isEmpty ? link.fileName : name, formatSelector: "",
+            outputDir: fileOutputDir.isEmpty ? AppSettings.ensureOutputDir() : fileOutputDir, outputFormat: "",
+            fileName: name.isEmpty ? nil : name, checksum: checksumText.isEmpty ? nil : checksumText
+        )
+        await startChecked(request, kind: .http)
+    }
+
+    /// Starts the download, or first asks when the same link is already in
+    /// the queue or was downloaded before.
+    private func startChecked(_ request: StartDownloadRequest, kind: DownloadKind) async {
+        let start = { [weak self] in
+            guard let self else { return }
+            await self.start(request, kind: kind)
+        }
+        if let found = try? AppServices.downloadRepo.duplicate(of: request.url) {
+            duplicate = found
+            startAfterDuplicate = start
+            return
+        }
+        await start()
+    }
+
+    private func start(_ request: StartDownloadRequest, kind: DownloadKind) async {
+        starting = true
+        defer { starting = false }
+        do {
+            try await downloadManager.start(request, kind: kind)
+            AppNavigationState.shared.selectedSection = .queue
+        } catch {
+            errorMessage = "\(t("home.downloadStartError")): \(error)"
+        }
+    }
+
+    /// The user's answer to the duplicate question.
+    func resolveDuplicate(downloadAgain: Bool) async {
+        let start = startAfterDuplicate
+        duplicate = nil
+        startAfterDuplicate = nil
+        if downloadAgain { await start?() }
     }
 
     /// Timeouts get their own message: the underlying error carries no stderr
@@ -243,8 +324,6 @@ final class HomeViewModel {
     func download() async {
         guard let info, let fetchedUrl else { return }
         errorMessage = nil
-        starting = true
-        defer { starting = false }
 
         guard let format = info.formats.first(where: { $0.formatId == selectedFormatId }) else {
             errorMessage = t("home.noFormatSelected")
@@ -281,13 +360,7 @@ final class HomeViewModel {
             // along into one whose toggle the user never saw.
             splitChapters: splitChapters && info.chapterCount > 0
         )
-
-        do {
-            try await downloadManager.start(request)
-            AppNavigationState.shared.selectedSection = .queue
-        } catch {
-            errorMessage = "\(t("home.downloadStartError")): \(error)"
-        }
+        await startChecked(request, kind: .media)
     }
 
     /// How many metadata fetches run at once in batch mode. Each one is a
@@ -297,13 +370,20 @@ final class HomeViewModel {
     /// the site at once.
     private static let maxConcurrentBatchFetches = 4
 
+    /// The links the batch text stands for, ranges expanded; nil when that
+    /// is more than `BatchPattern.maxLinks`.
+    var batchLinks: [String]? { BatchPattern.links(in: batchText) }
+
+    /// What one batch link turned out to be.
+    private enum BatchLookup: Sendable {
+        case file(FileLinkInfo)
+        case media(VideoInfo)
+        case torrent
+        case failed(String)
+    }
+
     func submitBatch() async {
-        var seen = Set<String>()
-        let urls = batchText
-            .split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && seen.insert($0).inserted }
-        guard !urls.isEmpty else { return }
+        guard let urls = batchLinks, !urls.isEmpty else { return }
 
         batchRunning = true
         batchItems = urls.map { BatchItem(url: $0) }
@@ -316,12 +396,21 @@ final class HomeViewModel {
         let cookiesFile = AppSettings.cookiesFile()
         let rateLimit = AppSettings.rateLimit()
         let subtitleLanguages = AppSettings.subtitleLanguages()
+        let userAgent = AppServices.userAgent
 
         for index in urls.indices where !isFetchableURL(urls[index]) {
             batchItems[index].status = .error
             batchItems[index].message = t("error.invalidUrl")
         }
-        let pending = urls.indices.filter { isFetchableURL(urls[$0]) }
+        // Links already in the queue or downloaded are left out, not asked
+        // about one by one.
+        for index in urls.indices where batchItems[index].status == .pending {
+            if let found = try? AppServices.downloadRepo.duplicate(of: urls[index]) {
+                batchItems[index].status = .skipped
+                batchItems[index].message = Self.duplicateNote(found)
+            }
+        }
+        let pending = urls.indices.filter { batchItems[$0].status == .pending }
 
         // Captured locally so the task-group children don't touch this
         // (main-actor-isolated) view model; `YtdlpClient` is a Sendable value.
@@ -333,10 +422,15 @@ final class HomeViewModel {
 
             for index in chunk { batchItems[index].status = .working }
 
-            let fetched = await withTaskGroup(of: (Int, VideoInfo?, String?).self) { group in
+            let fetched = await withTaskGroup(of: (Int, BatchLookup).self) { group in
                 for index in chunk {
                     let itemUrl = urls[index]
                     group.addTask {
+                        switch await LinkResolver.resolve(itemUrl, userAgent: userAgent, credentials: KeychainHTTPCredentials()) {
+                        case .file(let link): return (index, .file(link))
+                        case .torrent: return (index, .torrent)
+                        case .media: break
+                        }
                         do {
                             // Batch rows have their own per-item status line and
                             // no room for a paragraph of yt-dlp prose, so the
@@ -345,59 +439,78 @@ final class HomeViewModel {
                             let fetched = try await client.fetchVideoInfo(
                                 url: itemUrl, cookiesBrowser: cookiesBrowser, cookiesFile: cookiesFile
                             )
-                            return (index, fetched.info, nil)
+                            return (index, .media(fetched.info))
                         } catch {
-                            return (index, nil, "\(error)")
+                            return (index, .failed("\(error)"))
                         }
                     }
                 }
-                var results: [(Int, VideoInfo?, String?)] = []
+                var results: [(Int, BatchLookup)] = []
                 for await result in group { results.append(result) }
                 // Results arrive in completion order; queue the downloads in
                 // the order the user typed them instead.
                 return results.sorted { $0.0 < $1.0 }
             }
 
-            for (index, info, fetchError) in fetched {
+            for (index, lookup) in fetched {
                 let itemUrl = urls[index]
-                guard let info else {
-                    batchItems[index].status = .error
-                    batchItems[index].message = fetchError
-                    continue
-                }
-                try? urlHistoryRepo.upsert(url: itemUrl, title: info.title)
                 do {
-                    let selector: String
-                    if audioOnly {
-                        selector = "bestaudio/best"
-                    } else {
-                        guard let best = info.formats.filter(\.hasVideo).max(by: { ($0.height ?? 0) < ($1.height ?? 0) }) else {
-                            throw YtdlpError.processFailed(t("home.noFormatSelected"))
+                    switch lookup {
+                    case .failed(let message):
+                        batchItems[index].status = .error
+                        batchItems[index].message = message
+                        continue
+                    case .torrent:
+                        batchItems[index].status = .error
+                        batchItems[index].message = t("home.torrentLater")
+                        continue
+                    case .file(let link):
+                        let request = StartDownloadRequest(
+                            url: itemUrl, title: link.fileName, formatSelector: "", outputDir: outputDir, outputFormat: ""
+                        )
+                        try await downloadManager.start(request, kind: .http)
+                        batchItems[index].message = link.fileName
+                    case .media(let info):
+                        try? urlHistoryRepo.upsert(url: itemUrl, title: info.title)
+                        let selector: String
+                        if audioOnly {
+                            selector = "bestaudio/best"
+                        } else {
+                            guard let best = info.formats.filter(\.hasVideo).max(by: { ($0.height ?? 0) < ($1.height ?? 0) }) else {
+                                throw YtdlpError.processFailed(t("home.noFormatSelected"))
+                            }
+                            selector = best.hasAudio ? best.formatId : "\(best.formatId)+bestaudio/best"
                         }
-                        selector = best.hasAudio ? best.formatId : "\(best.formatId)+bestaudio/best"
-                    }
 
-                    let request = StartDownloadRequest(
-                        url: itemUrl, title: info.title, formatSelector: selector,
-                        outputDir: outputDir, outputFormat: outputFormat,
-                        embedMetadata: embedMetadata, audioOnly: audioOnly,
-                        cookiesBrowser: cookiesBrowser,
-                        rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,
-                        // Not split-chapters: that toggle is driven by the
-                        // fetched video's own chapter count, which batch mode
-                        // never has in front of the user. Carrying the
-                        // single-download toggle over silently would apply a
-                        // setting they can't see from here.
-                        cookiesFile: cookiesFile
-                    )
-                    try await downloadManager.start(request)
+                        let request = StartDownloadRequest(
+                            url: itemUrl, title: info.title, formatSelector: selector,
+                            outputDir: outputDir, outputFormat: outputFormat,
+                            embedMetadata: embedMetadata, audioOnly: audioOnly,
+                            cookiesBrowser: cookiesBrowser,
+                            rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,
+                            // Not split-chapters: that toggle is driven by the
+                            // fetched video's own chapter count, which batch mode
+                            // never has in front of the user. Carrying the
+                            // single-download toggle over silently would apply a
+                            // setting they can't see from here.
+                            cookiesFile: cookiesFile
+                        )
+                        try await downloadManager.start(request)
+                        batchItems[index].message = info.title
+                    }
                     batchItems[index].status = .done
-                    batchItems[index].message = info.title
                 } catch {
                     batchItems[index].status = .error
                     batchItems[index].message = "\(error)"
                 }
             }
+        }
+    }
+
+    private static func duplicateNote(_ duplicate: DownloadRepository.Duplicate) -> String {
+        switch duplicate {
+        case .inQueue: t("home.batchSkippedInQueue")
+        case .downloaded: t("home.batchSkippedDownloaded")
         }
     }
 

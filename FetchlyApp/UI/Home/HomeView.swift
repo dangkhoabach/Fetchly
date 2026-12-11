@@ -27,6 +27,10 @@ struct HomeView: View {
                     Text(errorMessage)
                         .foregroundStyle(.red)
                         .font(.callout)
+                    if viewModel.plainFileOffer != nil {
+                        Button(t("home.downloadAsFile")) { Task { await viewModel.downloadPlainFile() } }
+                            .buttonStyle(.bordered)
+                    }
                 }
 
                 // Before the URL field on purpose: a folder macOS won't let
@@ -38,7 +42,9 @@ struct HomeView: View {
                 } else {
                     fetchSection
                     warningsSection
-                    if let info = viewModel.info {
+                    if let link = viewModel.fileLink {
+                        fileSection(link)
+                    } else if let info = viewModel.info {
                         infoSection(info)
                     }
                 }
@@ -46,6 +52,34 @@ struct HomeView: View {
             .padding(24)
         }
         .frame(minWidth: 480, minHeight: 360)
+        .confirmationDialog(
+            duplicateTitle, isPresented: Binding(
+                get: { viewModel.duplicate != nil },
+                set: { if !$0 { Task { await viewModel.resolveDuplicate(downloadAgain: false) } } }
+            ), titleVisibility: .visible
+        ) {
+            switch viewModel.duplicate {
+            case .downloaded(_, _, let path):
+                Button(t("home.duplicateOpen")) {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+                    Task { await viewModel.resolveDuplicate(downloadAgain: false) }
+                }
+            case .inQueue:
+                Button(t("home.duplicateShowQueue")) {
+                    navigation.selectedSection = .queue
+                    Task { await viewModel.resolveDuplicate(downloadAgain: false) }
+                }
+            case nil:
+                EmptyView()
+            }
+            Button(t("home.duplicateDownloadAgain")) { Task { await viewModel.resolveDuplicate(downloadAgain: true) } }
+            Button(t("home.duplicateSkip"), role: .cancel) { Task { await viewModel.resolveDuplicate(downloadAgain: false) } }
+        } message: {
+            switch viewModel.duplicate {
+            case .downloaded(_, let title, _), .inQueue(_, let title): Text(verbatim: title)
+            case nil: EmptyView()
+            }
+        }
         // A plain, unstyled `Button` — not a `Toggle`, even a `.button`-styled
         // one — matching SignalBar's proven lesson: anything but a bare
         // `Button` here stops looking like a "real" toolbar control to the
@@ -175,7 +209,7 @@ struct HomeView: View {
             }
         } else {
             let isDisabled = viewModel.url.trimmingCharacters(in: .whitespaces).isEmpty
-            if viewModel.info == nil {
+            if viewModel.info == nil, viewModel.fileLink == nil {
                 Button(t("home.fetchInfo")) { viewModel.startFetch() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -187,6 +221,85 @@ struct HomeView: View {
                     .disabled(isDisabled)
             }
         }
+    }
+
+    private var duplicateTitle: String {
+        switch viewModel.duplicate {
+        case .downloaded: t("home.duplicateDownloaded")
+        default: t("home.duplicateInQueue")
+        }
+    }
+
+    /// A file link: what the server said about it, with the name, folder
+    /// and an optional checksum to change before it starts.
+    private func fileSection(_ link: FileLinkInfo) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(nsImage: NSWorkspace.shared.icon(for: fileType(of: viewModel.fileName)))
+                        .resizable()
+                        .frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField(t("home.fileName"), text: $viewModel.fileName)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.headline)
+                        Text([fileType(of: viewModel.fileName).localizedDescription ?? link.contentType, formatSize(link.size)]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Divider()
+                LabeledContent(t("home.fileFolder")) {
+                    HStack {
+                        Text(verbatim: (viewModel.fileOutputDir as NSString).abbreviatingWithTildeInPath)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                        Button(t("settings.browse")) {
+                            if let picked = OutputDirWarningView.pickOutputDir(current: viewModel.fileOutputDir) {
+                                viewModel.fileOutputDir = picked
+                            }
+                        }
+                    }
+                }
+                LabeledContent(t("home.fileResumable")) {
+                    Label(
+                        link.canResume ? t("home.fileResumable.yes") : t("home.fileResumable.no"),
+                        systemImage: link.canResume ? "checkmark.circle" : "exclamationmark.triangle"
+                    )
+                    .foregroundStyle(link.canResume ? Color.secondary : Color.orange)
+                }
+                LabeledContent(t("home.fileChecksum")) {
+                    TextField(t("home.fileChecksum"), text: $viewModel.fileChecksum, prompt: Text(t("home.fileChecksumPrompt")))
+                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
+                }
+            }
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+
+            HStack {
+                Spacer()
+                Button {
+                    Task { await viewModel.downloadFile() }
+                } label: {
+                    if viewModel.starting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(t("home.download"))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .disabled(viewModel.starting)
+            }
+        }
+    }
+
+    private func fileType(of name: String) -> UTType {
+        UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
     }
 
     @ViewBuilder
@@ -374,6 +487,30 @@ struct HomeView: View {
         return format.ext.uppercased()
     }
 
+    /// How many links the text stands for once ranges are expanded, with
+    /// the first few, so a range can be checked before anything starts.
+    @ViewBuilder
+    private var batchPreview: some View {
+        if let links = viewModel.batchLinks {
+            if !links.isEmpty, viewModel.batchItems.isEmpty, viewModel.batchText.contains("[") {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("home.batchCount", ["count": "\(links.count)"])).font(.caption.weight(.semibold))
+                    ForEach(links.prefix(3), id: \.self) { Text(verbatim: $0) }
+                    if links.count > 4 { Text(verbatim: "…") }
+                    if links.count > 3, let last = links.last { Text(verbatim: last) }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            }
+        } else {
+            Text(t("home.batchTooMany", ["max": "\(BatchPattern.maxLinks)"]))
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+
     private var batchSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack(alignment: .topLeading) {
@@ -394,6 +531,8 @@ struct HomeView: View {
             .frame(minHeight: 120)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
 
+            batchPreview
+
             Toggle(isOn: Binding(get: { viewModel.audioOnly }, set: { viewModel.audioOnly = $0 })) {
                 Label(t("home.audioOnly"), systemImage: "music.note")
             }
@@ -411,7 +550,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(viewModel.batchRunning || viewModel.batchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(viewModel.batchRunning || (viewModel.batchLinks ?? []).isEmpty)
 
                 if !viewModel.batchRunning, !viewModel.batchItems.isEmpty {
                     Button(t("nav.queue")) { AppNavigationState.shared.selectedSection = .queue }
@@ -432,9 +571,16 @@ struct HomeView: View {
                         case .pending: Circle().strokeBorder().frame(width: 10, height: 10)
                         case .working: ProgressView().controlSize(.small)
                         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        case .skipped: Image(systemName: "arrow.uturn.right.circle").foregroundStyle(.secondary)
                         case .error: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                         }
-                        Text(item.message ?? item.url).lineLimit(1).truncationMode(.tail)
+                        if item.status == .skipped {
+                            // The note alone wouldn't say which link was left out.
+                            Text(verbatim: item.url).lineLimit(1).truncationMode(.middle)
+                            Text(item.message ?? "").foregroundStyle(.secondary).lineLimit(1)
+                        } else {
+                            Text(item.message ?? item.url).lineLimit(1).truncationMode(.tail)
+                        }
                     }
                 }
                 .listStyle(.inset)

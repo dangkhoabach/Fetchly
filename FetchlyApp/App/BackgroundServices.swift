@@ -8,8 +8,13 @@ enum BackgroundServices {
     @MainActor
     static func start() {
         DownloadEventCenter.shared.start()
-        // Downloads still waiting when the app last quit start again.
-        Task { await AppServices.downloadManager.restore() }
+        DownloadListStore.shared.start()
+        // Downloads still waiting when the app last quit start again, under
+        // the speed limit from the start.
+        Task {
+            await AppServices.downloadManager.setSpeedLimit(AppSettings.speedLimitBytes())
+            await AppServices.downloadManager.restore()
+        }
 
         Task { await AppServices.channelWatcher.start() }
         Task {

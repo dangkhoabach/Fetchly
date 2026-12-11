@@ -56,6 +56,20 @@ public actor HTTPEngine: DownloadEngine {
     /// Bytes per second over every file; nil for no limit.
     public func setSpeedLimit(_ bytesPerSecond: Int64?) {
         limiter.setGlobalRate(bytesPerSecond)
+        if bytesPerSecond != nil {
+            for transfer in transfers.values { transfer.limitChanged() }
+        }
+    }
+
+    /// Connections per file for transfers that start from now on; nil
+    /// starts with two and adds more while the speed keeps growing.
+    public func setConnections(_ connections: Int?) {
+        settings.connections = connections.map { min(16, max(1, $0)) } ?? 8
+        settings.automatic = connections == nil
+    }
+
+    public func setPerHostConnections(_ connections: Int) {
+        hosts.setDefaultCap(connections)
     }
 
     public func start(_ job: DownloadJob) throws {
@@ -131,6 +145,9 @@ public actor HTTPEngine: DownloadEngine {
     /// Bytes per second for one row, all its parts together; nil for none.
     func setRate(_ bytesPerSecond: Int64?, for id: Int64) {
         limiter.setRate(bytesPerSecond, for: id)
+        if bytesPerSecond != nil {
+            for (key, transfer) in transfers where key.id == id { transfer.limitChanged() }
+        }
     }
 
     func isRunning(id: Int64) -> Bool {

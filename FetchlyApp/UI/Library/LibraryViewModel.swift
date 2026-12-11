@@ -11,12 +11,9 @@ final class LibraryViewModel {
     var tab: Tab = .downloads {
         didSet { if tab == .recent { refreshRecent() } }
     }
-    private(set) var records: [Download] = []
     private(set) var recentLinks: [UrlHistoryEntry] = []
     var recentSearch = ""
     var errorMessage: String?
-
-    private var pollTask: Task<Void, Never>?
 
     var filteredRecent: [UrlHistoryEntry] {
         let query = recentSearch.trimmingCharacters(in: .whitespaces).lowercased()
@@ -24,21 +21,15 @@ final class LibraryViewModel {
         return recentLinks.filter { ($0.title + $0.url).lowercased().contains(query) }
     }
 
-    func start() {
-        guard pollTask == nil else { return }
-        pollTask = Task {
-            while !Task.isCancelled {
-                refresh()
-                try? await Task.sleep(for: .seconds(2))
-            }
-        }
+    /// Everything that isn't still active — a queued download hasn't happened
+    /// yet, so it belongs in Queue rather than in history. Follows the
+    /// database through `DownloadListStore`.
+    var records: [Download] {
+        DownloadListStore.shared.all.filter { !$0.status.isActive }
     }
 
-    /// Everything that isn't still active — a queued download hasn't happened
-    /// yet, so it belongs in Queue rather than in history.
-    func refresh() {
-        guard let all = try? AppServices.downloadRepo.list() else { return }
-        records = all.filter { !$0.status.isActive }
+    func start() {
+        DownloadListStore.shared.start()
     }
 
     func refreshRecent() {
@@ -55,7 +46,6 @@ final class LibraryViewModel {
                     try? FileManager.default.removeItem(atPath: path)
                 }
                 try AppServices.downloadRepo.delete(id: id)
-                refresh()
             } catch {
                 errorMessage = "\(t("library.deleteError")): \(error)"
             }
@@ -79,7 +69,6 @@ final class LibraryViewModel {
     func retry(_ record: Download) {
         Task {
             if let id = record.id, await AppServices.downloadManager.retry(downloadId: id) {
-                refresh()
                 AppNavigationState.shared.selectedSection = .queue
                 return
             }

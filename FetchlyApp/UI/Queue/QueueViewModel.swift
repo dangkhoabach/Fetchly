@@ -1,36 +1,40 @@
 import FetchlyCore
+import Foundation
 import Observation
 
-/// Ports `pages/Queue.tsx`'s logic — polls the DB for the "downloading" list
-/// (same interval-loop shape as `MenuBarStatsViewModel`/`ChannelWatcher`)
-/// instead of listening for a `download-complete`/`download-error` Tauri
-/// event, since there's no cross-process boundary to bridge anymore; live
-/// per-download progress comes from `DownloadEventCenter` instead, the
-/// single subscriber of `DownloadManager`'s event stream.
+/// The rows come from `DownloadListStore`, which follows the database; the
+/// live figures of each running download (bytes, speed, connections) are
+/// asked of `DownloadManager` four times a second while Queue is shown.
 @Observable
 @MainActor
 final class QueueViewModel {
-    private(set) var downloads: [Download] = []
-    private var pollTask: Task<Void, Never>?
+    private(set) var snapshots: [Int64: TransferSnapshot] = [:]
+
+    /// Every row the queue still owns, in the order `ordered` gives.
+    var downloads: [Download] { Self.ordered(DownloadListStore.shared.active) }
+    /// Running, finishing and paused.
+    var started: [Download] { downloads.filter { $0.status != .queued } }
+    var waiting: [Download] { downloads.filter { $0.status == .queued } }
 
     func start() {
-        guard pollTask == nil else { return }
-        pollTask = Task {
-            while !Task.isCancelled {
-                refresh()
-                try? await Task.sleep(for: .seconds(1))
+        DownloadListStore.shared.start()
+    }
+
+    /// Runs while the view is on screen.
+    func followSnapshots() async {
+        while !Task.isCancelled {
+            var fresh: [Int64: TransferSnapshot] = [:]
+            for download in DownloadListStore.shared.transferring {
+                guard let id = download.id else { continue }
+                fresh[id] = await AppServices.downloadManager.snapshot(downloadId: id)
             }
+            if fresh != snapshots { snapshots = fresh }
+            try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
-    /// Every row the queue still owns: running, paused and waiting. Running
-    /// and paused ones come first, then the waiting ones, each group in queue
-    /// order, so the list reads top-down as "started, then waiting".
-    func refresh() {
-        guard let all = try? AppServices.downloadRepo.list() else { return }
-        downloads = Self.ordered(all.filter(\.status.isActive))
-    }
-
+    /// Running and paused ones come first, then the waiting ones, each group
+    /// in queue order, so the list reads top-down as "started, then waiting".
     nonisolated static func ordered(_ active: [Download]) -> [Download] {
         active.sorted { lhs, rhs in
             if (lhs.status == .queued) != (rhs.status == .queued) {
@@ -51,11 +55,28 @@ final class QueueViewModel {
         } else {
             await AppServices.downloadManager.pause(downloadId: id)
         }
-        refresh()
+    }
+
+    func startNow(_ id: Int64) async {
+        await AppServices.downloadManager.startNow(downloadId: id)
     }
 
     func cancel(_ id: Int64) async {
         await AppServices.downloadManager.cancel(downloadId: id)
-        refresh()
+    }
+
+    func pauseAll() async {
+        await AppServices.downloadManager.pauseAll()
+    }
+
+    func resumeAll() async {
+        await AppServices.downloadManager.resumeAll()
+    }
+
+    /// Drag and drop among the waiting downloads.
+    func moveWaiting(from source: IndexSet, to destination: Int) {
+        var ids = waiting.compactMap(\.id)
+        ids.move(fromOffsets: source, toOffset: destination)
+        try? AppServices.downloadRepo.setOrder(ids)
     }
 }
