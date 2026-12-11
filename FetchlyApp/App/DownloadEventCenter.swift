@@ -42,13 +42,17 @@ final class DownloadEventCenter {
             changeTick += 1
             notifyIfEnabled(titleKey: "notification.downloadComplete.title", downloadId: downloadId, route: "library")
             PostActionRunner.run(downloadId: downloadId, outputPath: outputPath)
+            QueuePolicyController.shared.downloadEnded()
         case .failed(let downloadId, _):
             progressById[downloadId] = nil
             changeTick += 1
             notifyIfEnabled(titleKey: "notification.downloadError.title", downloadId: downloadId, route: "library")
+            QueuePolicyController.shared.downloadEnded()
         case .canceled(let downloadId), .paused(let downloadId):
             progressById[downloadId] = nil
             changeTick += 1
+        case .holdsChanged(let holds):
+            QueuePolicyController.shared.holdsChanged(holds)
         }
     }
 

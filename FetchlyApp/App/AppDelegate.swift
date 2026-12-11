@@ -12,6 +12,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The copy at the new path is starting; this one only waits to quit.
         guard !LegacyBundleName.isRelaunching else { return }
+        // Opened at login: straight to the menu bar, the way closing the
+        // window leaves it.
+        if LoginItem.openedAtLogin() {
+            DispatchQueue.main.async {
+                NSApp.hide(nil)
+                NSApp.setActivationPolicy(.accessory)
+            }
+        }
         MenuBarStatsViewModel.shared.start()
         StatusBarController.shared.start()
         BackgroundServices.start()

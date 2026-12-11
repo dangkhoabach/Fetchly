@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8A5FFF6D05A00E2008555C14 /* ScheduleSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE97937438194AB51FB1076 /* ScheduleSettings.swift */; };
+		65D1FF862BA4638D201B604A /* LoginItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFEA7D593B73159274CCA7E1 /* LoginItem.swift */; };
+		2C354A44C950BCF0ACD58F00 /* QueuePolicyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F452B8BEAB97E3E60E9ACF /* QueuePolicyController.swift */; };
 		E1D57E5D0467AECDECCD8A71 /* OrganizationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */; };
 		59F40A94F86D30D55F16FFC7 /* PostActionRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18367550804868F13A2BD672 /* PostActionRunner.swift */; };
 		235F4303F7CBAFBF57443DEE /* OrganizationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF360CDB100F77F6FEE1328 /* OrganizationStore.swift */; };
@@ -52,6 +55,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		6FE97937438194AB51FB1076 /* ScheduleSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleSettings.swift; sourceTree = "<group>"; };
+		EFEA7D593B73159274CCA7E1 /* LoginItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItem.swift; sourceTree = "<group>"; };
+		82F452B8BEAB97E3E60E9ACF /* QueuePolicyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueuePolicyController.swift; sourceTree = "<group>"; };
 		ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationSettings.swift; sourceTree = "<group>"; };
 		18367550804868F13A2BD672 /* PostActionRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostActionRunner.swift; sourceTree = "<group>"; };
 		4EF360CDB100F77F6FEE1328 /* OrganizationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationStore.swift; sourceTree = "<group>"; };
@@ -122,6 +128,7 @@
 		5A3527472F164FEC6705F76A /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				6FE97937438194AB51FB1076 /* ScheduleSettings.swift */,
 				ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */,
 				F6C37A52C1C142ECAF2AFF13 /* OutputDirWarningView.swift */,
 				3C7D27CDA26A404C0568645B /* SettingsView.swift */,
@@ -242,6 +249,8 @@
 		E2C1D3857CBFCCF451E8776A /* App */ = {
 			isa = PBXGroup;
 			children = (
+				EFEA7D593B73159274CCA7E1 /* LoginItem.swift */,
+				82F452B8BEAB97E3E60E9ACF /* QueuePolicyController.swift */,
 				18367550804868F13A2BD672 /* PostActionRunner.swift */,
 				4EF360CDB100F77F6FEE1328 /* OrganizationStore.swift */,
 				2AD40A2725EE96608358C2A8 /* DownloadListStore.swift */,
@@ -367,6 +376,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8A5FFF6D05A00E2008555C14 /* ScheduleSettings.swift in Sources */,
+				65D1FF862BA4638D201B604A /* LoginItem.swift in Sources */,
+				2C354A44C950BCF0ACD58F00 /* QueuePolicyController.swift in Sources */,
 				E1D57E5D0467AECDECCD8A71 /* OrganizationSettings.swift in Sources */,
 				59F40A94F86D30D55F16FFC7 /* PostActionRunner.swift in Sources */,
 				235F4303F7CBAFBF57443DEE /* OrganizationStore.swift in Sources */,

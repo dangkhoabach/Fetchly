@@ -26,6 +26,7 @@ struct MenuBarPanelView: View {
 
 private struct MenuBarPanelContent: View {
     private let stats = MenuBarStatsViewModel.shared
+    private var policy: QueuePolicyController { QueuePolicyController.shared }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,6 +40,15 @@ private struct MenuBarPanelContent: View {
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 6)
+            if let summary = policy.summary {
+                Label(summary, systemImage: policy.holds.isEmpty ? "tortoise" : "pause.circle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+            }
             Divider()
             downloads
             Divider()
@@ -78,6 +88,11 @@ private struct MenuBarPanelContent: View {
             footerButton(t("menubar.show"), systemImage: "macwindow") { WindowPresenter.showMainWindow() }
             footerButton(t("menubar.settings"), systemImage: "gearshape") { WindowPresenter.showSettings() }
             footerButton(t("menu.checkForUpdates"), systemImage: "arrow.triangle.2.circlepath") { AppUpdater.checkForUpdates() }
+            footerButton(
+                t(policy.slowManual ? "menubar.slowOff" : "menubar.slowOn"),
+                systemImage: policy.slowManual ? "tortoise.fill" : "tortoise",
+                highlighted: policy.slowManual
+            ) { policy.setSlowManual(!policy.slowManual) }
             Spacer()
             footerButton(t("menubar.quitApp"), systemImage: "power") { NSApp.terminate(nil) }
         }
@@ -85,7 +100,9 @@ private struct MenuBarPanelContent: View {
         .padding(.vertical, 6)
     }
 
-    private func footerButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+    private func footerButton(
+        _ title: String, systemImage: String, highlighted: Bool = false, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 13))
@@ -93,7 +110,7 @@ private struct MenuBarPanelContent: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(highlighted ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
         .help(title)
         .accessibilityLabel(title)
     }

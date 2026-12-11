@@ -72,6 +72,8 @@ public enum DownloadEvent: Sendable, Equatable {
     case failed(downloadId: Int64, message: String)
     case canceled(downloadId: Int64)
     case paused(downloadId: Int64)
+    /// The reasons the queue is held changed; empty when nothing holds it.
+    case holdsChanged(Set<HoldReason>)
 }
 
 /// The app's one entry point for downloads. The queue lives in the
@@ -93,6 +95,15 @@ public actor DownloadManager {
     private var running: [Int64: DownloadKind] = [:]
     /// Set by `shutdown()`: nothing new starts while the app quits.
     private var isShuttingDown = false
+    /// While any reason holds, nothing starts by itself (Start Now still
+    /// does) and what was running waits in the queue.
+    private var holds: Set<HoldReason> = []
+    /// Running downloads a hold stopped: their pause puts them back in the
+    /// queue instead of leaving them paused.
+    private var heldBack: Set<Int64> = []
+    /// The least free space a download folder's disk keeps; nil checks nothing.
+    private var minimumFreeSpace: Int64?
+    private let freeSpace: @Sendable (String) -> Int64?
 
     public nonisolated let events: AsyncStream<DownloadEvent>
     private let eventsContinuation: AsyncStream<DownloadEvent>.Continuation
@@ -107,15 +118,17 @@ public actor DownloadManager {
     ///   - httpConnections: connections per file download; nil adjusts them.
     ///   - resumeInterrupted: a download cut off by a quit or a crash goes
     ///     back in the queue instead of waiting paused for Resume.
+    ///   - freeSpace: bytes free on the disk of a folder; nil when unknown.
     public init(
         ytdlpURL: URL, ffmpegURL: URL?, downloadRepo: DownloadRepository, maxConcurrent: Int = 3,
         partialsDirectory: URL = FileManager.default.temporaryDirectory
             .appendingPathComponent("dkb-downloader", isDirectory: true),
         userAgent: String = "Fetchly (Macintosh; macOS)", httpConnections: Int? = nil,
         perHostConnections: Int = 8, httpCredentials: (any HTTPCredentialProvider)? = nil,
-        resumeInterrupted: Bool = false
+        resumeInterrupted: Bool = false, freeSpace: @escaping @Sendable (String) -> Int64? = DownloadManager.volumeFreeSpace
     ) {
         self.downloadRepo = downloadRepo
+        self.freeSpace = freeSpace
         let httpEngine = HTTPEngine(
             store: downloadRepo, userAgent: userAgent, connections: httpConnections,
             perHostConnections: perHostConnections, credentials: httpCredentials
@@ -256,6 +269,59 @@ public actor DownloadManager {
         return true
     }
 
+    // MARK: - Holds
+
+    public var currentHolds: Set<HoldReason> { holds }
+
+    /// Adds or removes one reason to hold the queue. The first reason sends
+    /// what is running back to the queue, keeping its data; when the last
+    /// one goes, the queue runs again.
+    public func setHold(_ reason: HoldReason, _ active: Bool) async {
+        let before = holds
+        if active { holds.insert(reason) } else { holds.remove(reason) }
+        guard holds != before else { return }
+        eventsContinuation.yield(.holdsChanged(holds))
+        if holds.isEmpty {
+            await admit()
+        } else if before.isEmpty {
+            for (id, kind) in running {
+                heldBack.insert(id)
+                await engine(for: kind).pause(id: id)
+            }
+        }
+    }
+
+    /// nil stops checking the disks.
+    public func setMinimumFreeSpace(_ bytes: Int64?) async {
+        minimumFreeSpace = bytes
+        await checkDiskSpace()
+    }
+
+    /// Holds the queue while the disk of a folder that something is
+    /// downloading to, or waiting to, has less free space than the minimum,
+    /// and lets it go once there is room again. The app calls it from time
+    /// to time while downloads run.
+    public func checkDiskSpace() async {
+        guard let minimumFreeSpace else {
+            await setHold(.diskSpace, false)
+            return
+        }
+        let ids = Array(running.keys) + ((try? downloadRepo.queuedCandidates().map(\.id)) ?? [])
+        let folders = Set(ids.compactMap { try? downloadRepo.request(id: $0)?.outputDir })
+        await setHold(.diskSpace, folders.contains { (freeSpace($0) ?? .max) < minimumFreeSpace })
+    }
+
+    /// The space free for downloads on the disk of `path`, or of its nearest
+    /// folder that exists, counting what macOS can clear on its own.
+    public static func volumeFreeSpace(_ path: String) -> Int64? {
+        var url = URL(fileURLWithPath: path)
+        while !FileManager.default.fileExists(atPath: url.path), url.pathComponents.count > 1 {
+            url.deleteLastPathComponent()
+        }
+        return (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage
+    }
+
     /// Pauses everything running and holds everything waiting.
     public func pauseAll() async {
         let waiting = (try? downloadRepo.queuedCandidates().map(\.id)) ?? []
@@ -348,7 +414,7 @@ public actor DownloadManager {
     /// event, except for `silentId`, whose caller throws it instead.
     @discardableResult
     private func admit(reportingFailuresExcept silentId: Int64? = nil) async -> [Int64: any Error] {
-        guard !isShuttingDown else { return [:] }
+        guard !isShuttingDown, holds.isEmpty else { return [:] }
         var failures: [Int64: any Error] = [:]
         let candidates = (try? downloadRepo.queuedCandidates()) ?? []
         let runningByKind = Dictionary(running.values.map { ($0, 1) }, uniquingKeysWith: +)
@@ -357,6 +423,11 @@ public actor DownloadManager {
         )
         let kinds = Dictionary(candidates.map { ($0.id, $0.kind) }, uniquingKeysWith: { first, _ in first })
         for id in ids {
+            if let minimumFreeSpace, let folder = try? downloadRepo.request(id: id)?.outputDir,
+               let free = freeSpace(folder), free < minimumFreeSpace {
+                await setHold(.diskSpace, true)
+                break
+            }
             guard let error = await launch(id, kind: kinds[id] ?? .media) else { continue }
             failures[id] = error
             if id != silentId {
@@ -399,19 +470,24 @@ public actor DownloadManager {
             return
         case .completed(let id, let outputPath):
             running[id] = nil
+            heldBack.remove(id)
             try? downloadRepo.setStatus(id: id, status: .completed)
             try? downloadRepo.setOutputPath(id: id, outputPath: outputPath)
             eventsContinuation.yield(.completed(downloadId: id, outputPath: outputPath))
         case .failed(let id, let message):
             running[id] = nil
+            heldBack.remove(id)
             try? downloadRepo.setStatus(id: id, status: .error, errorMessage: message)
             eventsContinuation.yield(.failed(downloadId: id, message: message))
         case .paused(let id):
             running[id] = nil
-            try? downloadRepo.setStatus(id: id, status: .paused)
+            // Stopped by a hold: it waits in the queue for the hold to end.
+            let held = heldBack.remove(id) != nil
+            try? downloadRepo.setStatus(id: id, status: held ? .queued : .paused)
             eventsContinuation.yield(.paused(downloadId: id))
         case .canceled(let id):
             running[id] = nil
+            heldBack.remove(id)
             try? downloadRepo.setStatus(id: id, status: .canceled)
             eventsContinuation.yield(.canceled(downloadId: id))
         }

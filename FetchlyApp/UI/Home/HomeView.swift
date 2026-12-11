@@ -263,6 +263,18 @@ struct HomeView: View {
                         }
                     }
                 }
+                // The space left once Settings' minimum is kept free.
+                if let size = link.size, let free = DownloadManager.volumeFreeSpace(viewModel.fileOutputDir),
+                   case let room = free - (AppSettings.minimumFreeBytes() ?? 0), size > room {
+                    Label(
+                        room > 0
+                            ? t("home.fileNoRoom", ["size": formatSize(size), "free": formatSize(room)])
+                            : t("home.fileNoRoomAtAll"),
+                        systemImage: "externaldrive.badge.exclamationmark"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                }
                 LabeledContent(t("home.fileResumable")) {
                     Label(
                         link.canResume ? t("home.fileResumable.yes") : t("home.fileResumable.no"),

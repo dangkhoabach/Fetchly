@@ -88,9 +88,7 @@ struct SettingsView: View {
                         Text("\(megabytes) MB/s").tag(megabytes)
                     }
                 }
-                .onChange(of: rateLimitMBs) { _, _ in
-                    Task { await AppServices.downloadManager.setSpeedLimit(AppSettings.speedLimitBytes()) }
-                }
+                .onChange(of: rateLimitMBs) { _, _ in QueuePolicyController.shared.evaluate() }
                 Text(t("settings.rateLimitHint")).font(.caption).foregroundStyle(.secondary)
                 Picker(t("settings.connections"), selection: $httpConnections) {
                     Text(t("settings.connections.automatic")).tag(0)
@@ -153,6 +151,8 @@ struct SettingsView: View {
                 }
             }
 
+            ScheduleSection()
+            ConditionsSection()
             CategoriesSection()
             ServerRulesSection()
 

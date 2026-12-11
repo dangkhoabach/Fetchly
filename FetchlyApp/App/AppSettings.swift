@@ -1,3 +1,4 @@
+import FetchlyCore
 import Foundation
 
 /// Plain `UserDefaults`-backed settings storage — mirrors `settings.ts`'s
@@ -24,6 +25,11 @@ enum AppSettings {
         static let perHostConnections = "dkb-downloader:perHostConnections"
         static let resumeOnLaunch = "dkb-downloader:resumeOnLaunch"
         static let preventSleep = "dkb-downloader:preventSleep"
+        static let schedule = "dkb-downloader:schedule"
+        static let slowMode = "dkb-downloader:slowMode"
+        static let networkPolicy = "dkb-downloader:networkPolicy"
+        static let minimumFreeGB = "dkb-downloader:minimumFreeGB"
+        static let afterQueue = "dkb-downloader:afterQueue"
     }
 
     /// Falls back to the OS Downloads folder and persists it the first time
@@ -189,4 +195,79 @@ enum AppSettings {
     static func notificationsEnabled() -> Bool {
         defaults.object(forKey: Keys.notificationsEnabled) == nil ? true : defaults.bool(forKey: Keys.notificationsEnabled)
     }
+
+    // MARK: - Schedule, slow mode, conditions
+
+    /// Off by default; on, downloads run only inside the window.
+    static func schedule() -> DownloadSchedule {
+        load(DownloadSchedule.self, Keys.schedule) ?? DownloadSchedule()
+    }
+
+    static func setSchedule(_ value: DownloadSchedule) {
+        store(value, Keys.schedule)
+    }
+
+    static func slowMode() -> SlowMode {
+        load(SlowMode.self, Keys.slowMode) ?? SlowMode()
+    }
+
+    static func setSlowMode(_ value: SlowMode) {
+        store(value, Keys.slowMode)
+    }
+
+    /// Every condition does nothing until set.
+    static func networkPolicy() -> NetworkPolicy {
+        load(NetworkPolicy.self, Keys.networkPolicy) ?? NetworkPolicy()
+    }
+
+    static func setNetworkPolicy(_ value: NetworkPolicy) {
+        store(value, Keys.networkPolicy)
+    }
+
+    /// The free space a download folder's disk keeps, in GB; 0 is off and
+    /// absent means 1.
+    static func minimumFreeGB() -> Int {
+        defaults.object(forKey: Keys.minimumFreeGB) == nil ? 1 : max(0, defaults.integer(forKey: Keys.minimumFreeGB))
+    }
+
+    static func minimumFreeBytes() -> Int64? {
+        let gigabytes = minimumFreeGB()
+        return gigabytes > 0 ? Int64(gigabytes) << 30 : nil
+    }
+
+    static func afterQueue() -> AfterQueueAction {
+        defaults.string(forKey: Keys.afterQueue).flatMap(AfterQueueAction.init(rawValue:)) ?? .nothing
+    }
+
+    private static func load<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
+    }
+
+    private static func store(_ value: some Encodable, _ key: String) {
+        defaults.set(try? JSONEncoder().encode(value), forKey: key)
+    }
+}
+
+/// The hours downloads may run in.
+struct DownloadSchedule: Codable, Equatable {
+    var enabled = false
+    /// Every night, 22:00 to 06:00.
+    var window = WeeklyWindow(start: 22 * 60, end: 6 * 60)
+}
+
+/// A lower speed for when the connection is needed for other things: on by
+/// hand, during set hours, or while a condition asks for it.
+struct SlowMode: Codable, Equatable {
+    var on = false
+    var megabytesPerSecond = 1
+    var scheduled = false
+    /// Working hours on weekdays.
+    var window = WeeklyWindow(days: [2, 3, 4, 5, 6], start: 9 * 60, end: 17 * 60)
+
+    var bytesPerSecond: Int64 { Int64(max(1, megabytesPerSecond)) << 20 }
+}
+
+/// What happens once nothing is left to download.
+enum AfterQueueAction: String, CaseIterable {
+    case nothing, sleep, quit
 }

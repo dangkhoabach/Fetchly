@@ -10,6 +10,7 @@ public actor HTTPEngine: DownloadEngine {
     private let store: any HTTPStateStore
     private let hosts: HostPolicy
     private let limiter = RateLimiter()
+    private var speedLimit: Int64?
     private var settings: HTTPTransfer.Settings
     /// A file download is part 0 of its row; a media download has a part
     /// per format.
@@ -75,8 +76,11 @@ public actor HTTPEngine: DownloadEngine {
         }
     }
 
-    /// Bytes per second over every file; nil for no limit.
+    /// Bytes per second over every file; nil for no limit. Setting the
+    /// same limit again changes nothing, so open connections stay open.
     public func setSpeedLimit(_ bytesPerSecond: Int64?) {
+        guard bytesPerSecond != speedLimit else { return }
+        speedLimit = bytesPerSecond
         limiter.setGlobalRate(bytesPerSecond)
         if bytesPerSecond != nil {
             for transfer in transfers.values { transfer.limitChanged() }

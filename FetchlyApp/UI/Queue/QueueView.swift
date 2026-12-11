@@ -6,35 +6,15 @@ struct QueueView: View {
     @State private var viewModel = QueueViewModel()
     @Bindable private var navigation = AppNavigationState.shared
     private var eventCenter: DownloadEventCenter { DownloadEventCenter.shared }
+    private var policy: QueuePolicyController { QueuePolicyController.shared }
 
     var body: some View {
-        Group {
-            if viewModel.downloads.isEmpty {
-                Text(t("queue.empty"))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                // A real `List` (not a hand-rolled `ScrollView`/`VStack`) so
-                // rows get the system's native background/hover/separator
-                // chrome — and, on macOS 26+, the Liquid Glass sidebar/list
-                // material automatically, with no styling of our own.
-                List {
-                    if !viewModel.started.isEmpty {
-                        Section(t("queue.section.started")) {
-                            ForEach(viewModel.started) { row($0) }
-                        }
-                    }
-                    if !viewModel.waiting.isEmpty {
-                        // Only the waiting ones can be reordered: the order is
-                        // which starts next.
-                        Section(t("queue.section.waiting")) {
-                            ForEach(viewModel.waiting) { row($0) }
-                                .onMove { viewModel.moveWaiting(from: $0, to: $1) }
-                        }
-                    }
-                }
-                .listStyle(.inset)
+        VStack(spacing: 0) {
+            if let summary = policy.summary {
+                holdBanner(summary)
+                Divider()
             }
+            list
         }
         .toolbar {
             // Same guard as Home's toolbar: every tab stays mounted.
@@ -61,6 +41,53 @@ struct QueueView: View {
         .task(id: navigation.selectedSection == .queue) {
             guard navigation.selectedSection == .queue else { return }
             await viewModel.followSnapshots()
+        }
+    }
+
+    /// What holds or slows the queue, so a waiting row doesn't look stuck.
+    private func holdBanner(_ summary: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: policy.holds.isEmpty ? "tortoise" : "pause.circle")
+                .foregroundStyle(.orange)
+            Text(summary).font(.callout)
+            Spacer()
+            if policy.holds.isEmpty, policy.slowManual {
+                Button(t("hold.slowOff")) { policy.setSlowManual(false) }
+            }
+            Button(t("hold.openSettings")) { navigation.selectedSection = .settings }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.1))
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        if viewModel.downloads.isEmpty {
+            Text(t("queue.empty"))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            // A real `List` (not a hand-rolled `ScrollView`/`VStack`) so
+            // rows get the system's native background/hover/separator
+            // chrome — and, on macOS 26+, the Liquid Glass sidebar/list
+            // material automatically, with no styling of our own.
+            List {
+                if !viewModel.started.isEmpty {
+                    Section(t("queue.section.started")) {
+                        ForEach(viewModel.started) { row($0) }
+                    }
+                }
+                if !viewModel.waiting.isEmpty {
+                    // Only the waiting ones can be reordered: the order is
+                    // which starts next.
+                    Section(t("queue.section.waiting")) {
+                        ForEach(viewModel.waiting) { row($0) }
+                            .onMove { viewModel.moveWaiting(from: $0, to: $1) }
+                    }
+                }
+            }
+            .listStyle(.inset)
         }
     }
 

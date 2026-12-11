@@ -10,9 +10,9 @@ enum BackgroundServices {
         DownloadEventCenter.shared.start()
         DownloadListStore.shared.start()
         // Downloads still waiting when the app last quit start again, under
-        // the speed limit from the start.
+        // the speed limit and the holds from the start.
         Task {
-            await AppServices.downloadManager.setSpeedLimit(AppSettings.speedLimitBytes())
+            await QueuePolicyController.shared.start()
             await AppServices.downloadManager.restore()
         }
 
