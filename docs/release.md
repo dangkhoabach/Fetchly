@@ -1,4 +1,4 @@
-# Releasing MediaCatch (native, macOS)
+# Releasing Fetchly (native, macOS)
 
 This is the release process for the Swift app. Cutover is complete:
 the old Tauri tree (`src/`, `src-tauri/`, `release/README.md`'s
@@ -27,7 +27,7 @@ Developer ID identity + `xcrun notarytool` step added back in.
 
 1. **Sparkle EdDSA keypair** — already generated, under the `dkb-downloader`
    Keychain account (kept distinct from SignalBar's, which uses the
-   default account); `SUPublicEDKey` in `MediaCatchApp/Info.plist` is already the real
+   default account); `SUPublicEDKey` in `FetchlyApp/Info.plist` is already the real
    public key. Nothing to do here unless that key is ever rotated - if it
    ever needs regenerating, the exact command is:
    ```bash
@@ -46,7 +46,7 @@ Developer ID identity + `xcrun notarytool` step added back in.
    ```
    No custom background image — a dark particle-network image was tried
    (`scripts/generate-dmg-background.py`) but Finder always draws icon name
-   labels in black with no way to override that, so "MediaCatch"/
+   labels in black with no way to override that, so "Fetchly"/
    "Applications" were essentially unreadable against it. Back to Finder's
    plain default background, where the labels are legible.
 
@@ -66,7 +66,7 @@ launch so the scheduled check actually starts — the controller is lazy.
 Fetches sidecar binaries if missing. Prompts for the version (e.g. `2.0.1`;
 Enter keeps the current one), writes that exact string into both
 `CFBundleShortVersionString` and `CFBundleVersion` in
-`MediaCatchApp/Info.plist`, then runs: `swift test` →
+`FetchlyApp/Info.plist`, then runs: `swift test` →
 ad-hoc-signed Release build (in a temporary
 DerivedData, removed afterwards) → verify (signature, universal
 arm64+x86_64) → one copy per chip (`ditto --arch`; `yt-dlp` and `ffmpeg`
@@ -90,11 +90,11 @@ on the latest DMG.
 
 ## Build settings worth knowing
 
-Set on the project/target in `MediaCatch.xcodeproj` (open it in Xcode to change):
+Set on the project/target in `Fetchly.xcodeproj` (open it in Xcode to change):
 
 - **Sparkle is pinned to an exact version** (`2.9.6`, not a `from:` range) in the package
-  reference. `release.sh` runs `swift test` inside `MediaCatchCore` before building, which
-  rewrites `MediaCatchCore/Package.resolved` with only the Core package's own pins; the
+  reference. `release.sh` runs `swift test` inside `FetchlyCore` before building, which
+  rewrites `FetchlyCore/Package.resolved` with only the Core package's own pins; the
   app build then re-resolves Sparkle against the project's requirement, so a range would
   quietly ship whatever 2.x was newest that day — an unreviewed update to the one component
   that installs code on users' machines. Bump it deliberately. (`SPARKLE_VERSION` in
@@ -118,8 +118,8 @@ releases), ticking macOS (Apple Silicon) and macOS (Intel), then uploading:
 
 | Platform | Installer file | Sparkle signature (.sig) |
 |---|---|---|
-| macOS (Apple Silicon) | `MediaCatch-<version>-AppleSilicon.dmg` | `MediaCatch-<version>-AppleSilicon.dmg.sig` |
-| macOS (Intel) | `MediaCatch-<version>-Intel.dmg` | `MediaCatch-<version>-Intel.dmg.sig` |
+| macOS (Apple Silicon) | `Fetchly-<version>-AppleSilicon.dmg` | `Fetchly-<version>-AppleSilicon.dmg.sig` |
+| macOS (Intel) | `Fetchly-<version>-Intel.dmg` | `Fetchly-<version>-Intel.dmg.sig` |
 
 Leave "Updater bundle"/"Signature (.sig)" (the Tauri-format fields) empty —
 this app never shipped a Tauri auto-updater. The admin panel writes
@@ -136,10 +136,10 @@ git tag v<version> <commit>
 git push origin v<version>
 ```
 
-On github.com/dangkhoabach/MediaCatch/releases/new pick that tag, title it
-`MediaCatch <version>` and write the English release notes, then an Install paragraph
+On github.com/dangkhoabach/Fetchly/releases/new pick that tag, title it
+`Fetchly <version>` and write the English release notes, then an Install paragraph
 (**Open Anyway** on first launch and **Check for Updates…** for an installed copy) and each
-DMG's SHA-256. Attach the same two DMGs (`MediaCatch-<version>-AppleSilicon.dmg`, `MediaCatch-<version>-Intel.dmg`) that went to the admin panel, not
+DMG's SHA-256. Attach the same two DMGs (`Fetchly-<version>-AppleSilicon.dmg`, `Fetchly-<version>-Intel.dmg`) that went to the admin panel, not
 a rebuild, and check that the SHA-256 GitHub shows for each asset matches. Older versions get
 no GitHub release. Sparkle keeps reading the appcast on `updates.dangkhoabach.vn`; the
 GitHub release is for people who find the app through the repository.

@@ -1,4 +1,4 @@
-# MediaCatch
+# Fetchly
 
 ![Pasting a link, then picking one of its formats to download](docs/screenshots/new-download.webp)
 
@@ -7,8 +7,6 @@ format, and let a queue fetch the video, audio or playlist into a library you ca
 also watch a channel or playlist and fetch new uploads as they appear.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/fetch-dark.webp"><img src="docs/screenshots/fetch-light.webp" alt="New Download: the formats of a video"></picture>
-
-MediaCatch is not affiliated with Replay Media Catcher or any other product with a similar name.
 
 ## What it does
 
@@ -30,7 +28,7 @@ MediaCatch is not affiliated with Replay Media Catcher or any other product with
 
 ## Use it responsibly
 
-MediaCatch downloads only what yt-dlp can fetch from a public URL. It does not break DRM or
+Fetchly downloads only what yt-dlp can fetch from a public URL. It does not break DRM or
 any other copy protection. Download only content you own, content that is licensed for
 download, or content you have permission to save, and follow the terms of the site you use.
 The screenshots show films from the [Blender Foundation](https://studio.blender.org/films/),
@@ -43,21 +41,22 @@ macOS 14 or later.
 ## Install
 
 Download the latest version from
-[apps.dangkhoabach.vn/dkb-downloader](https://apps.dangkhoabach.vn/dkb-downloader).
+[apps.dangkhoabach.vn/fetchly](https://apps.dangkhoabach.vn/fetchly).
 
 The app is not signed with an Apple Developer ID, so macOS blocks the first launch. Open it
 once from **System Settings → Privacy & Security → Open Anyway**. Updates then arrive through
 **Check for Updates…** ([Sparkle](https://sparkle-project.org/), signed with EdDSA).
 
-MediaCatch was called DKB Downloader up to version 2.1.1. It is the same app with the same
-bundle identifier, so an installed copy keeps its library, settings and updates.
+Fetchly was called MediaCatch up to version 2.2.0, and DKB Downloader up to version 2.1.1. It is
+the same app with the same bundle identifier, so an installed copy keeps its library, settings
+and updates, and moves itself from `MediaCatch.app` to `Fetchly.app` the first time it opens.
 
 ## How it works
 
-- **`MediaCatchCore`** (Swift package: Foundation and GRDB): the download engine that runs
+- **`FetchlyCore`** (Swift package: Foundation and GRDB): the download engine that runs
   yt-dlp and ffmpeg as child processes and parses their progress, the queue, the library and
   the channel watcher, SQLite storage. It is tested headless.
-- **`MediaCatchApp`** (SwiftUI and AppKit): the windows, the menu bar, notifications and
+- **`FetchlyApp`** (SwiftUI and AppKit): the windows, the menu bar, notifications and
   Sparkle.
 - yt-dlp and ffmpeg are bundled in `Contents/Resources/bin`. See
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses: yt-dlp is public domain
@@ -73,16 +72,16 @@ Requirements: Xcode 26 or later.
 
 ```zsh
 ./scripts/fetch-sidecars.sh   # once: downloads yt-dlp and a pinned ffmpeg, checked by SHA-256
-open MediaCatch.xcodeproj
+open Fetchly.xcodeproj
 ```
 
 The app target uses automatic signing with no team, so a local build is ad-hoc signed. Run the
-`MediaCatchApp` scheme.
+`FetchlyApp` scheme.
 
 Tests:
 
 ```zsh
-cd MediaCatchCore && swift test   # 92 tests; the integration tests run the real yt-dlp and need network
+cd FetchlyCore && swift test   # 92 tests; the integration tests run the real yt-dlp and need network
 ```
 
 Releases are built, signed and published by hand: see [docs/release.md](docs/release.md).
@@ -93,7 +92,7 @@ Change these before you ship your own build, so it neither replaces itself with 
 release nor shares its data:
 
 - `PRODUCT_BUNDLE_IDENTIFIER` in the Xcode project.
-- `SUFeedURL` and `SUPublicEDKey` in `MediaCatchApp/Info.plist` (generate your own key with
+- `SUFeedURL` and `SUPublicEDKey` in `FetchlyApp/Info.plist` (generate your own key with
   Sparkle's `generate_keys`).
 
 ## Contributing
@@ -104,5 +103,5 @@ merged.
 ## License
 
 [MIT](LICENSE) for the source code. The bundled yt-dlp and ffmpeg keep their own licenses
-(see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). The MediaCatch name, app icon and logo
+(see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). The Fetchly name, app icon and logo
 are not covered by the license; use your own for a fork.

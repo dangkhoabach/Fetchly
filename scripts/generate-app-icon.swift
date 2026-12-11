@@ -1,13 +1,13 @@
 // Renders the app icon set from code: on the near-black rounded square all
 // of the author's apps share, an arrow down into a tray, in one gradient, so the project needs
-// no design tool to produce MediaCatchApp/Resources/Assets.xcassets/AppIcon.appiconset.
+// no design tool to produce FetchlyApp/Resources/Assets.xcassets/AppIcon.appiconset.
 //
 // Run once (or whenever the look changes):
 //   swift scripts/generate-app-icon.swift
 import AppKit
 
 let root = URL(fileURLWithPath: CommandLine.arguments.first!).deletingLastPathComponent().deletingLastPathComponent()
-let iconset = root.appendingPathComponent("MediaCatchApp/Resources/Assets.xcassets/AppIcon.appiconset")
+let iconset = root.appendingPathComponent("FetchlyApp/Resources/Assets.xcassets/AppIcon.appiconset")
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)
 
 func color(_ hex: UInt32) -> NSColor {

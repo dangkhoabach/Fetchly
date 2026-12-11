@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds, ad-hoc signs, DMGs, and Sparkle-signs MediaCatch entirely on
+# Builds, ad-hoc signs, DMGs, and Sparkle-signs Fetchly entirely on
 # this machine — no CI, no GitHub Actions secrets. Same manual-release model
 # the old Tauri app used (see docs/release.md): no Apple Developer Program
 # membership, so no Developer ID signing and no notarization — same
@@ -16,10 +16,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SCHEME="MediaCatchApp"
-PROJECT="MediaCatch.xcodeproj"
-APP_NAME="MediaCatch"
-INFO_PLIST="MediaCatchApp/Info.plist"
+SCHEME="FetchlyApp"
+PROJECT="Fetchly.xcodeproj"
+APP_NAME="Fetchly"
+INFO_PLIST="FetchlyApp/Info.plist"
 SPARKLE_ACCOUNT="dkb-downloader"
 SPARKLE_VERSION="2.6.4"
 # SHA-256 of Sparkle-2.6.4.tar.xz. Pinned so the tools this script signs
@@ -53,8 +53,8 @@ if [ "$FFMPEG_BINARY_SHA256" != "$ACTUAL_FFMPEG_BINARY_SHA" ]; then
   exit 1
 fi
 
-echo "==> Testing MediaCatchCore"
-(cd MediaCatchCore && swift test)
+echo "==> Testing FetchlyCore"
+(cd FetchlyCore && swift test)
 
 # Info.plist is the source of truth for the version.
 #
@@ -211,7 +211,7 @@ for ARCH in arm64 x86_64; do
   thin_app "$ARCH"
 
   echo "==> Creating DMG ($CHIP)"
-  DMG_PATH="$OUT_DIR/MediaCatch-$VERSION-$CHIP.dmg"
+  DMG_PATH="$OUT_DIR/Fetchly-$VERSION-$CHIP.dmg"
   rm -f "$DMG_PATH"
   create-dmg \
     --volname "$APP_NAME" \
@@ -243,7 +243,7 @@ done
 echo ""
 echo "==> Done. Upload these at https://admin.dangkhoabach.vn (app: dkb-downloader), each pair under its platform:"
 for CHIP in AppleSilicon Intel; do
-  DMG_PATH="$OUT_DIR/MediaCatch-$VERSION-$CHIP.dmg"
+  DMG_PATH="$OUT_DIR/Fetchly-$VERSION-$CHIP.dmg"
   echo "    macOS (${CHIP/AppleSilicon/Apple Silicon}):"
   echo "      Installer:          $DMG_PATH"
   echo "      Sparkle signature:  $DMG_PATH.sig"
