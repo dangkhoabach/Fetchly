@@ -70,14 +70,42 @@ struct TokenBucket: Sendable {
 }
 
 /// Speed limits shared between threads: one bucket for everything, one per
-/// download. A connection waits for whichever is the slower.
+/// download and one per server rule. A connection waits for whichever is the
+/// slowest.
 final class RateLimiter: @unchecked Sendable {
     private let lock = NSLock()
     private var global = TokenBucket(rate: nil)
     private var perDownload: [Int64: TokenBucket] = [:]
+    /// By the host a rule names; it covers that host's subdomains too.
+    private var perRule: [String: TokenBucket] = [:]
+    /// Which rule each host seen so far falls under, nil for none.
+    private var ruleOf: [String: String?] = [:]
 
     func setGlobalRate(_ rate: Int64?) {
         lock.withLock { global.rate = rate }
+    }
+
+    func setHostRates(_ rules: [HostRule]) {
+        lock.withLock {
+            var buckets: [String: TokenBucket] = [:]
+            for rule in rules {
+                guard let rate = rule.rateLimit, rate > 0 else { continue }
+                var bucket = perRule[rule.host] ?? TokenBucket(rate: nil)
+                bucket.rate = rate
+                buckets[rule.host] = bucket
+            }
+            perRule = buckets
+            ruleOf = [:]
+        }
+    }
+
+    /// Call with `lock` held.
+    private func ruleBucketKey(_ host: String?) -> String? {
+        guard let host, !perRule.isEmpty else { return nil }
+        if let known = ruleOf[host] { return known }
+        let key = HostRule.matching(host, in: perRule.keys.map { HostRule(host: $0) })?.host
+        ruleOf[host] = key
+        return key
     }
 
     func setRate(_ rate: Int64?, for id: Int64) {
@@ -90,24 +118,33 @@ final class RateLimiter: @unchecked Sendable {
         _ = lock.withLock { perDownload.removeValue(forKey: id) }
     }
 
-    func consume(_ bytes: Int, for id: Int64, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
+    func consume(
+        _ bytes: Int, for id: Int64, host: String? = nil, now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> TimeInterval {
         lock.withLock {
             let shared = global.consume(bytes, now: now)
             let own = perDownload[id]?.consume(bytes, now: now) ?? 0
-            return max(shared, own)
+            let server = ruleBucketKey(host).map { perRule[$0]?.consume(bytes, now: now) ?? 0 } ?? 0
+            return max(shared, own, server)
         }
     }
 
-    /// The tighter of the speed limits that apply to `id`, if any.
-    func rate(for id: Int64) -> Int64? {
+    /// The tightest of the speed limits that apply to `id`, if any.
+    func rate(for id: Int64, host: String? = nil) -> Int64? {
         lock.withLock {
-            [global.rate, perDownload[id]?.rate].compactMap { $0 }.filter { $0 > 0 }.min()
+            [global.rate, perDownload[id]?.rate, ruleBucketKey(host).flatMap { perRule[$0]?.rate }]
+                .compactMap { $0 }.filter { $0 > 0 }.min()
         }
     }
 
     /// How long a connection of `id` should still wait before it reads more.
-    func owed(for id: Int64, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
-        lock.withLock { max(global.owed(now: now), perDownload[id]?.owed(now: now) ?? 0) }
+    func owed(for id: Int64, host: String? = nil, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TimeInterval {
+        lock.withLock {
+            max(
+                global.owed(now: now), perDownload[id]?.owed(now: now) ?? 0,
+                ruleBucketKey(host).map { perRule[$0]?.owed(now: now) ?? 0 } ?? 0
+            )
+        }
     }
 }
 
@@ -118,7 +155,9 @@ final class HostPolicy: @unchecked Sendable {
     static let defaultCap = 8
 
     private let lock = NSLock()
+    /// What each host allowed before it answered 429 or 503.
     private var caps: [String: Int] = [:]
+    private var rules: [HostRule] = []
     private var inUse: [String: Int] = [:]
     private var defaultCap: Int
     /// Transfers with no connection that wait for a slot of the host. While
@@ -136,8 +175,25 @@ final class HostPolicy: @unchecked Sendable {
         lock.withLock { defaultCap = max(1, cap) }
     }
 
+    /// A server rule's number of connections replaces the default ceiling
+    /// for its host, above or below it.
+    func setRules(_ rules: [HostRule]) {
+        lock.withLock { self.rules = rules.filter { $0.maxConnections != nil } }
+    }
+
+    /// What the hosts allowed so far, as stored; replaces what is known.
+    func setLearnedCaps(_ caps: [String: Int]) {
+        lock.withLock { self.caps = caps }
+    }
+
     func cap(for host: String) -> Int {
-        lock.withLock { min(caps[host] ?? defaultCap, defaultCap) }
+        lock.withLock { currentCap(host) }
+    }
+
+    /// Call with `lock` held.
+    private func currentCap(_ host: String) -> Int {
+        let ceiling = HostRule.matching(host, in: rules)?.maxConnections.map { max(1, $0) } ?? defaultCap
+        return min(caps[host] ?? ceiling, ceiling)
     }
 
     /// Takes a connection slot for the host, or says there is none. A
@@ -145,7 +201,7 @@ final class HostPolicy: @unchecked Sendable {
     /// when there is none; the others' requests give way to that line.
     func acquire(_ host: String, for transfer: ObjectIdentifier? = nil, alone: Bool = false) -> Bool {
         lock.withLock {
-            let cap = min(caps[host] ?? defaultCap, defaultCap)
+            let cap = currentCap(host)
             var others = waiting[host, default: []]
             if let transfer { others.remove(transfer) }
             guard inUse[host, default: 0] < cap, alone || others.isEmpty else {
@@ -185,9 +241,9 @@ final class HostPolicy: @unchecked Sendable {
     /// one. Returns the new cap when it changed, for the caller to store.
     func throttled(_ host: String) -> Int? {
         lock.withLock {
-            let current = min(caps[host] ?? defaultCap, max(1, inUse[host, default: 1]))
+            let current = min(currentCap(host), max(1, inUse[host, default: 1]))
             let lowered = max(1, current - 1)
-            guard lowered < (caps[host] ?? defaultCap) else { return nil }
+            guard lowered < currentCap(host) else { return nil }
             caps[host] = lowered
             return lowered
         }

@@ -73,6 +73,25 @@ struct LibraryView: View {
                     ToolbarSpacer(.fixed, placement: .automatic)
                 }
 
+                if viewModel.tab == .downloads {
+                    ToolbarItemGroup(placement: .automatic) {
+                        Picker(t("library.filterCategory"), selection: $viewModel.categoryFilter) {
+                            Text(t("library.filterAllCategories")).tag(FileCategory?.none)
+                            Divider()
+                            ForEach(FileCategory.allCases, id: \.self) { category in
+                                Label(category.label, systemImage: category.systemImage).tag(FileCategory?.some(category))
+                            }
+                        }
+                        Picker(t("library.filterStatus"), selection: $viewModel.statusFilter) {
+                            Text(t("library.filterAllStatuses")).tag(LibraryViewModel.StatusFilter.all)
+                            Text(t("library.status.completed")).tag(LibraryViewModel.StatusFilter.completed)
+                            Text(t("library.filterFailed")).tag(LibraryViewModel.StatusFilter.failed)
+                        }
+                        NativeSearchField(text: $viewModel.search, placeholder: t("library.searchPlaceholder"))
+                            .frame(width: 200)
+                    }
+                }
+
                 if viewModel.tab == .recent {
                     ToolbarItemGroup(placement: .automatic) {
                         NativeSearchField(text: $viewModel.recentSearch, placeholder: t("library.recentSearchPlaceholder"))
@@ -130,9 +149,12 @@ struct LibraryView: View {
     private var downloadsTab: some View {
         if viewModel.records.isEmpty {
             Text(t("library.empty")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.filteredRecords.isEmpty {
+            Text(t("library.noMatches")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(viewModel.records) { record in
+            List(viewModel.filteredRecords) { record in
                 downloadRow(record)
+                    .contextMenu { CategoryMenu(record: record) { viewModel.setCategory(record.id, $0) } }
             }
             .listStyle(.inset)
         }
@@ -140,6 +162,9 @@ struct LibraryView: View {
 
     private func downloadRow(_ record: Download) -> some View {
         HStack(spacing: 10) {
+            Image(systemName: OrganizationStore.shared.rules.category(of: record).systemImage)
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.title).font(.callout).lineLimit(1)
                 Text(record.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -217,5 +242,35 @@ struct LibraryView: View {
                 .accessibilityLabel(t("library.delete"))
         }
         .padding(.vertical, 6)
+    }
+}
+
+/// "Category" in a row's context menu: the automatic choice or one of them.
+struct CategoryMenu: View {
+    let record: Download
+    let choose: (FileCategory?) -> Void
+
+    var body: some View {
+        Menu(t("library.category")) {
+            let automatic = OrganizationStore.shared.rules.category(of: { var row = record; row.category = nil; return row }())
+            Button {
+                choose(nil)
+            } label: {
+                checked(record.category == nil, t("library.categoryAutomatic", ["category": automatic.label]))
+            }
+            Divider()
+            ForEach(FileCategory.allCases, id: \.self) { category in
+                Button {
+                    choose(category)
+                } label: {
+                    checked(record.category == category, category.label)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func checked(_ on: Bool, _ title: String) -> some View {
+        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
 }

@@ -163,6 +163,11 @@ public actor DownloadManager {
         await httpEngine.setPerHostConnections(connections)
     }
 
+    /// After the server rules were edited.
+    public func reloadHostRules() async {
+        await httpEngine.reloadHostRules()
+    }
+
     /// Called once at launch: removes work folders no row needs any more,
     /// then starts what was waiting when the app last quit.
     public func restore() async {

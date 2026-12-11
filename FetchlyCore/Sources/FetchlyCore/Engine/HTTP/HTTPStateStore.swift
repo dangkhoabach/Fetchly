@@ -37,8 +37,10 @@ public protocol HTTPStateStore: Sendable {
     func setPartPath(id: Int64, part: Int, path: String) throws
     func partPaths(id: Int64) throws -> [Int: String]
     func setProgress(id: Int64, written: Int64, total: Int64?) throws
+    /// Connections each server allowed before it answered 429 or 503.
     func hostCaps() throws -> [String: Int]
     func setHostCap(host: String, cap: Int) throws
+    func hostRules() throws -> [HostRule]
 }
 
 extension DownloadRepository: HTTPStateStore {
@@ -135,18 +137,22 @@ extension DownloadRepository: HTTPStateStore {
     public func hostCaps() throws -> [String: Int] {
         try dbQueue.read { db in
             var caps: [String: Int] = [:]
-            for row in try Row.fetchAll(db, sql: "SELECT host, max_connections FROM host_rules WHERE max_connections IS NOT NULL") {
-                caps[row["host"]] = row["max_connections"]
+            for row in try Row.fetchAll(db, sql: "SELECT host, learned_connections FROM host_rules WHERE learned_connections IS NOT NULL") {
+                caps[row["host"]] = row["learned_connections"]
             }
             return caps
         }
     }
 
+    public func hostRules() throws -> [HostRule] {
+        try OrganizationRepository(dbQueue: dbQueue).hostRules()
+    }
+
     public func setHostCap(host: String, cap: Int) throws {
         try dbQueue.write { db in
             try db.execute(sql: """
-                INSERT INTO host_rules (host, max_connections) VALUES (?, ?)
-                ON CONFLICT(host) DO UPDATE SET max_connections = excluded.max_connections
+                INSERT INTO host_rules (host, learned_connections) VALUES (?, ?)
+                ON CONFLICT(host) DO UPDATE SET learned_connections = excluded.learned_connections
                 """, arguments: [host, cap])
         }
     }

@@ -37,10 +37,11 @@ final class DownloadEventCenter {
         switch event {
         case .progress(let downloadId, let progress):
             progressById[downloadId] = progress
-        case .completed(let downloadId, _):
+        case .completed(let downloadId, let outputPath):
             progressById[downloadId] = nil
             changeTick += 1
             notifyIfEnabled(titleKey: "notification.downloadComplete.title", downloadId: downloadId, route: "library")
+            PostActionRunner.run(downloadId: downloadId, outputPath: outputPath)
         case .failed(let downloadId, _):
             progressById[downloadId] = nil
             changeTick += 1

@@ -47,6 +47,9 @@ public struct Download: Codable, Identifiable, Equatable, Sendable {
     /// Higher starts first.
     public var priority: Int
     public var completedAt: Date?
+    /// Set only when the user moved the row to a category; otherwise
+    /// `CategoryRules.category(of:)` works it out.
+    public var category: FileCategory?
 
     public init(
         id: Int64? = nil,
@@ -61,7 +64,8 @@ public struct Download: Codable, Identifiable, Equatable, Sendable {
         kind: DownloadKind = .media,
         position: Int64 = 0,
         priority: Int = 0,
-        completedAt: Date? = nil
+        completedAt: Date? = nil,
+        category: FileCategory? = nil
     ) {
         self.id = id
         self.url = url
@@ -76,6 +80,7 @@ public struct Download: Codable, Identifiable, Equatable, Sendable {
         self.position = position
         self.priority = priority
         self.completedAt = completedAt
+        self.category = category
     }
 }
 
@@ -92,6 +97,7 @@ extension Download: FetchableRecord, MutablePersistableRecord {
         case createdAt = "created_at"
         case kind, position, priority
         case completedAt = "completed_at"
+        case category
     }
 
     public mutating func didInsert(_ inserted: InsertionSuccess) {

@@ -37,6 +37,22 @@ struct LinkResolverTests {
         #expect(info.url == server.url.absoluteString)
     }
 
+    @Test func theAskSendsTheServerRuleHeaders() async throws {
+        var behavior = TestHTTPServer.Behavior()
+        behavior.contentType = "application/zip"
+        let server = try TestHTTPServer(body: TestHTTPServer.content(size: 4096), behavior: behavior)
+        defer { server.stop() }
+
+        let rules = [HostRule(host: "127.0.0.1", headers: ["X-Token": "abc"]), HostRule(host: "example.com", headers: ["X-Token": "no"])]
+        let kind = await LinkResolver.resolve(server.url.absoluteString, userAgent: "Fetchly/test", hostRules: rules, timeout: .seconds(5))
+        guard case .file = kind else {
+            Issue.record("expected a file")
+            return
+        }
+        #expect(!server.requests.isEmpty)
+        #expect(server.requests.allSatisfy { $0.headers["x-token"] == "abc" })
+    }
+
     @Test func aServerWithoutRangesCantContinue() async throws {
         let server = try TestHTTPServer(body: TestHTTPServer.content(size: 4096), behavior: .init(supportsRanges: false))
         defer { server.stop() }

@@ -401,7 +401,7 @@ final class HTTPTransfer: @unchecked Sendable {
             // Under a speed limit, a quarter second of data per request at
             // most: what a connection's buffers hold, and so each step of the
             // progress, stays small.
-            if let rate = limiter.rate(for: id) { end = min(end, segment.next + Swift.max(rate / 4, 64 << 10) - 1) }
+            if let rate = limiter.rate(for: id, host: host) { end = min(end, segment.next + Swift.max(rate / 4, 64 << 10) - 1) }
             connection.requestStart = segment.next
             connection.requestEnd = end
             request.setValue("bytes=\(segment.next)-\(end)", forHTTPHeaderField: "Range")
@@ -501,7 +501,7 @@ final class HTTPTransfer: @unchecked Sendable {
             return (chunk.count, segments[index].next > limit)
         }
         guard let written else { return (.enough, 0) }
-        let wait = limiter.consume(written.count, for: id)
+        let wait = limiter.consume(written.count, for: id, host: host)
         if wait > 0 { lock.withLock { connection.isRateSuspended = true } }
         return (written.reachedEnd ? .enough : .more, wait)
     }
@@ -514,7 +514,7 @@ final class HTTPTransfer: @unchecked Sendable {
     /// once the transfer is stopping.
     func rateOwed() -> TimeInterval {
         if lock.withLock({ stopReason != nil }) { return 0 }
-        return limiter.owed(for: id)
+        return limiter.owed(for: id, host: host)
     }
 
     func rateWaitEnded(on connection: SegmentConnection) {
@@ -728,7 +728,7 @@ final class HTTPTransfer: @unchecked Sendable {
     private func grow(now: TimeInterval, written: Int64, connectionCount: Int) {
         // Under a speed limit the speed is the limit's, not the server's:
         // more connections can't help. Measuring starts over once it's lifted.
-        let limited = limiter.rate(for: id) != nil
+        let limited = limiter.rate(for: id, host: host) != nil
         lock.withLock {
             if limited {
                 growth = nil

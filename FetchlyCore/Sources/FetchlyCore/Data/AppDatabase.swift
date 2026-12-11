@@ -126,6 +126,24 @@ public struct AppDatabase: Sendable {
                 """)
         }
 
+        // Categories and server rules. Only what the user changes is stored:
+        // a category's defaults live in code (`CategoryRules.defaults`).
+        // What a server's 429s taught moves to its own column, apart from the
+        // number of connections the user sets for it.
+        migrator.registerMigration("v3_organization") { db in
+            try db.execute(sql: """
+                ALTER TABLE downloads ADD COLUMN category TEXT;
+
+                CREATE TABLE categories (
+                    key TEXT PRIMARY KEY,
+                    settings_json TEXT NOT NULL
+                );
+
+                ALTER TABLE host_rules ADD COLUMN learned_connections INTEGER;
+                UPDATE host_rules SET learned_connections = max_connections, max_connections = NULL;
+                """)
+        }
+
         return migrator
     }
 }

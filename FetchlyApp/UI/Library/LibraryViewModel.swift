@@ -7,12 +7,16 @@ import Observation
 @MainActor
 final class LibraryViewModel {
     enum Tab { case downloads, recent }
+    enum StatusFilter: Hashable { case all, completed, failed }
 
     var tab: Tab = .downloads {
         didSet { if tab == .recent { refreshRecent() } }
     }
     private(set) var recentLinks: [UrlHistoryEntry] = []
     var recentSearch = ""
+    var search = ""
+    var categoryFilter: FileCategory?
+    var statusFilter = StatusFilter.all
     var errorMessage: String?
 
     var filteredRecent: [UrlHistoryEntry] {
@@ -26,6 +30,29 @@ final class LibraryViewModel {
     /// database through `DownloadListStore`.
     var records: [Download] {
         DownloadListStore.shared.all.filter { !$0.status.isActive }
+    }
+
+    /// `records` narrowed by the toolbar: category, outcome and text, which
+    /// matches the title, the link or the file's name.
+    var filteredRecords: [Download] {
+        let rules = OrganizationStore.shared.rules
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return records.filter { record in
+            if let categoryFilter, rules.category(of: record) != categoryFilter { return false }
+            switch statusFilter {
+            case .all: break
+            case .completed: if record.status != .completed { return false }
+            case .failed: if record.status != .error && record.status != .canceled { return false }
+            }
+            guard !query.isEmpty else { return true }
+            return [record.title, record.url, record.outputPath ?? ""].contains { $0.lowercased().contains(query) }
+        }
+    }
+
+    /// Nil goes back to the category the file itself suggests.
+    func setCategory(_ id: Int64?, _ category: FileCategory?) {
+        guard let id else { return }
+        try? AppServices.downloadRepo.setCategory(id: id, category)
     }
 
     func start() {

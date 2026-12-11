@@ -19,6 +19,7 @@ public actor HTTPEngine: DownloadEngine {
     }
 
     private var transfers: [Key: HTTPTransfer] = [:]
+    private var hostRules: [HostRule] = []
     private var pathWatcher: NetworkPathWatcher?
 
     /// - Parameters:
@@ -41,6 +42,10 @@ public actor HTTPEngine: DownloadEngine {
         var continuation: AsyncStream<EngineEvent>.Continuation!
         self.events = AsyncStream { continuation = $0 }
         self.eventsContinuation = continuation
+        let rules = (try? store.hostRules()) ?? []
+        hostRules = rules
+        hosts.setRules(rules)
+        limiter.setHostRates(rules)
     }
 
     /// For tests: shorter timers and smaller segments.
@@ -51,6 +56,23 @@ public actor HTTPEngine: DownloadEngine {
         var continuation: AsyncStream<EngineEvent>.Continuation!
         self.events = AsyncStream { continuation = $0 }
         self.eventsContinuation = continuation
+        let rules = (try? store.hostRules()) ?? []
+        hostRules = rules
+        hosts.setRules(rules)
+        limiter.setHostRates(rules)
+    }
+
+    /// Reads the server rules again after they were edited. Connection
+    /// numbers and speed limits apply at once; headers from the next start.
+    public func reloadHostRules() {
+        let rules = (try? store.hostRules()) ?? []
+        hostRules = rules
+        hosts.setRules(rules)
+        hosts.setLearnedCaps((try? store.hostCaps()) ?? [:])
+        limiter.setHostRates(rules)
+        if rules.contains(where: { $0.rateLimit != nil }) {
+            for transfer in transfers.values { transfer.limitChanged() }
+        }
     }
 
     /// Bytes per second over every file; nil for no limit.
@@ -118,6 +140,13 @@ public actor HTTPEngine: DownloadEngine {
         onFinish: @escaping @Sendable (HTTPTransfer.Outcome) -> Void
     ) throws {
         let key = Key(id: id, part: target.part)
+        var target = target
+        if let host = URL(string: target.url)?.host, let rule = HostRule.matching(host, in: hostRules) {
+            let own = Set(target.headers.keys.map { $0.lowercased() })
+            for (name, value) in rule.headers where !own.contains(name.lowercased()) {
+                target.headers[name] = value
+            }
+        }
         let box = TransferBox()
         let transfer = try HTTPTransfer(
             id: id, target: target, settings: settings, store: store, hosts: hosts, limiter: limiter,

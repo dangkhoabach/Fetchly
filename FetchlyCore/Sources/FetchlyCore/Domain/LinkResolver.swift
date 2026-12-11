@@ -49,12 +49,12 @@ public enum LinkResolver {
         return nil
     }
 
-    /// Asks the server when needed. A server that doesn't answer in time, or
-    /// answers with an error, leaves the link to yt-dlp, which says itself
-    /// when it can't read it.
+    /// Asks the server when needed, with the headers of its server rule. A
+    /// server that doesn't answer in time, or answers with an error, leaves
+    /// the link to yt-dlp, which says itself when it can't read it.
     public static func resolve(
         _ url: String, userAgent: String, credentials: (any HTTPCredentialProvider)? = nil,
-        timeout: Duration = .seconds(10)
+        hostRules: [HostRule] = [], timeout: Duration = .seconds(10)
     ) async -> LinkKind {
         if let kind = kindWithoutAsking(url) { return kind }
         guard let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased() ?? "") else {
@@ -62,10 +62,11 @@ public enum LinkResolver {
         }
         let split = HTTPAuthentication.split(parsed)
         let requestURL = split.url
+        let headers = parsed.host.flatMap { HostRule.matching($0, in: hostRules)?.headers } ?? [:]
         let probe = await withTaskGroup(of: ProbeResult?.self) { group in
             group.addTask {
                 try? await HTTPProbe.probe(
-                    requestURL, headers: [:], userAgent: userAgent, signIn: split.signIn, credentials: credentials
+                    requestURL, headers: headers, userAgent: userAgent, signIn: split.signIn, credentials: credentials
                 )
             }
             group.addTask {

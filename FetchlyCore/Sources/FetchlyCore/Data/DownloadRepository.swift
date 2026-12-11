@@ -82,6 +82,13 @@ public struct DownloadRepository: Sendable {
         }
     }
 
+    /// The user's choice of category; nil goes back to working it out.
+    public func setCategory(id: Int64, _ category: FileCategory?) throws {
+        try dbQueue.write { db in
+            try db.execute(sql: "UPDATE downloads SET category = ? WHERE id = ?", arguments: [category?.rawValue, id])
+        }
+    }
+
     /// Also stamps `completed_at` when the status becomes `.completed`.
     public func setStatus(id: Int64, status: DownloadStatus, errorMessage: String? = nil) throws {
         try dbQueue.write { db in

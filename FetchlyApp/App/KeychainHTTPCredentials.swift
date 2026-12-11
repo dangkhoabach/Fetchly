@@ -85,16 +85,22 @@ actor KeychainHTTPCredentials: HTTPCredentialProvider {
         var password: String
     }
 
-    private static func query(host: String, port: Int) -> [String: Any] {
+    /// "host:port" when saved from a server's question, "host" when set in
+    /// Settings for every port of the server.
+    private static func query(account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: "\(host):\(port)",
+            kSecAttrAccount as String: account,
         ]
     }
 
     private static func load(host: String, port: Int) -> Answer? {
-        var query = query(host: host, port: port)
+        load(account: "\(host):\(port)") ?? load(account: host)
+    }
+
+    private static func load(account: String) -> Answer? {
+        var query = query(account: account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -106,12 +112,39 @@ actor KeychainHTTPCredentials: HTTPCredentialProvider {
     }
 
     private static func save(host: String, port: Int, user: String, password: String) {
+        save(account: "\(host):\(port)", label: host, user: user, password: password)
+    }
+
+    // MARK: - Settings
+
+    /// The user name saved for the server in Settings, if any. Read from the
+    /// item's attributes, never its secret, so showing it asks for nothing.
+    static func signInUser(host: String) -> String? {
+        var query = query(account: host)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let attributes = result as? [String: Any]
+        else { return nil }
+        return (attributes[kSecAttrGeneric as String] as? Data).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
+    static func saveSignIn(host: String, user: String, password: String) {
+        save(account: host, label: host, user: user, password: password)
+    }
+
+    static func removeSignIn(host: String) {
+        SecItemDelete(query(account: host) as CFDictionary)
+    }
+
+    private static func save(account: String, label host: String, user: String, password: String) {
         guard let data = try? JSONEncoder().encode(Saved(user: user, password: password)) else { return }
-        let match = query(host: host, port: port)
-        let update: [String: Any] = [kSecValueData as String: data]
+        let match = query(account: account)
+        // The user name also goes in an attribute, for Settings to show it.
+        let update: [String: Any] = [kSecValueData as String: data, kSecAttrGeneric as String: Data(user.utf8)]
         if SecItemUpdate(match as CFDictionary, update as CFDictionary) == errSecItemNotFound {
-            var item = match
-            item[kSecValueData as String] = data
+            var item = match.merging(update) { _, new in new }
             item[kSecAttrLabel as String] = "Fetchly: \(host)"
             SecItemAdd(item as CFDictionary, nil)
         }

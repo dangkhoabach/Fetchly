@@ -164,7 +164,10 @@ final class HomeViewModel {
         defer { if !Task.isCancelled { loading = false } }
 
         // A file goes straight to the File card; a page goes on to yt-dlp.
-        switch await LinkResolver.resolve(trimmed, userAgent: AppServices.userAgent, credentials: KeychainHTTPCredentials()) {
+        switch await LinkResolver.resolve(
+            trimmed, userAgent: AppServices.userAgent, credentials: KeychainHTTPCredentials(),
+            hostRules: OrganizationStore.shared.hostRules
+        ) {
         case .torrent:
             guard !Task.isCancelled else { return }
             errorMessage = t("home.torrentLater")
@@ -202,9 +205,22 @@ final class HomeViewModel {
     private func showFileCard(_ link: FileLinkInfo) {
         fileLink = link
         fileName = link.fileName
-        fileOutputDir = AppSettings.ensureOutputDir()
+        let organization = OrganizationStore.shared
+        fileOutputDir = organization.outputDir(
+            for: organization.rules.classify(fileName: link.fileName, url: link.url, contentType: link.contentType)
+        )
         fileChecksum = ""
         try? urlHistoryRepo.upsert(url: link.url, title: link.fileName)
+    }
+
+    /// The folder of the download's category.
+    private static func outputDir(
+        fileName: String?, url: String, contentType: String? = nil, isMedia: Bool = false, audioOnly: Bool = false
+    ) -> String {
+        let organization = OrganizationStore.shared
+        return organization.outputDir(for: organization.rules.classify(
+            fileName: fileName, url: url, contentType: contentType, isMedia: isMedia, audioOnly: audioOnly
+        ))
     }
 
     /// Downloads the link yt-dlp couldn't read as it is, named by the server.
@@ -212,7 +228,7 @@ final class HomeViewModel {
         guard let url = plainFileOffer else { return }
         let request = StartDownloadRequest(
             url: url, title: URL(string: url)?.lastPathComponent ?? url, formatSelector: "",
-            outputDir: AppSettings.ensureOutputDir(), outputFormat: ""
+            outputDir: Self.outputDir(fileName: nil, url: url), outputFormat: ""
         )
         await startChecked(request, kind: .http)
     }
@@ -346,7 +362,7 @@ final class HomeViewModel {
             url: fetchedUrl,
             title: info.title,
             formatSelector: selector,
-            outputDir: AppSettings.ensureOutputDir(),
+            outputDir: Self.outputDir(fileName: nil, url: fetchedUrl, isMedia: true, audioOnly: !format.hasVideo && format.hasAudio),
             outputFormat: AppSettings.outputFormat(),
             embedMetadata: AppSettings.embedMetadata(),
             audioOnly: !format.hasVideo && format.hasAudio,
@@ -389,7 +405,6 @@ final class HomeViewModel {
         batchItems = urls.map { BatchItem(url: $0) }
         defer { batchRunning = false }
 
-        let outputDir = AppSettings.ensureOutputDir()
         let outputFormat = AppSettings.outputFormat()
         let embedMetadata = AppSettings.embedMetadata()
         let cookiesBrowser = AppSettings.cookiesBrowser()
@@ -397,6 +412,7 @@ final class HomeViewModel {
         let rateLimit = AppSettings.rateLimit()
         let subtitleLanguages = AppSettings.subtitleLanguages()
         let userAgent = AppServices.userAgent
+        let hostRules = OrganizationStore.shared.hostRules
 
         for index in urls.indices where !isFetchableURL(urls[index]) {
             batchItems[index].status = .error
@@ -426,7 +442,9 @@ final class HomeViewModel {
                 for index in chunk {
                     let itemUrl = urls[index]
                     group.addTask {
-                        switch await LinkResolver.resolve(itemUrl, userAgent: userAgent, credentials: KeychainHTTPCredentials()) {
+                        switch await LinkResolver.resolve(
+                            itemUrl, userAgent: userAgent, credentials: KeychainHTTPCredentials(), hostRules: hostRules
+                        ) {
                         case .file(let link): return (index, .file(link))
                         case .torrent: return (index, .torrent)
                         case .media: break
@@ -466,7 +484,9 @@ final class HomeViewModel {
                         continue
                     case .file(let link):
                         let request = StartDownloadRequest(
-                            url: itemUrl, title: link.fileName, formatSelector: "", outputDir: outputDir, outputFormat: ""
+                            url: itemUrl, title: link.fileName, formatSelector: "",
+                            outputDir: Self.outputDir(fileName: link.fileName, url: itemUrl, contentType: link.contentType),
+                            outputFormat: ""
                         )
                         try await downloadManager.start(request, kind: .http)
                         batchItems[index].message = link.fileName
@@ -484,7 +504,8 @@ final class HomeViewModel {
 
                         let request = StartDownloadRequest(
                             url: itemUrl, title: info.title, formatSelector: selector,
-                            outputDir: outputDir, outputFormat: outputFormat,
+                            outputDir: Self.outputDir(fileName: nil, url: itemUrl, isMedia: true, audioOnly: audioOnly),
+                            outputFormat: outputFormat,
                             embedMetadata: embedMetadata, audioOnly: audioOnly,
                             cookiesBrowser: cookiesBrowser,
                             rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,

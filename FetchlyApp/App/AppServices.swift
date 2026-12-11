@@ -14,6 +14,7 @@ enum AppServices {
     static let downloadRepo = DownloadRepository(dbQueue: AppDatabase.shared.dbQueue)
     static let urlHistoryRepo = UrlHistoryRepository(dbQueue: AppDatabase.shared.dbQueue)
     static let watchedChannelRepo = WatchedChannelRepository(dbQueue: AppDatabase.shared.dbQueue)
+    static let organizationRepo = OrganizationRepository(dbQueue: AppDatabase.shared.dbQueue)
 
     static let downloadManager = DownloadManager(
         ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, downloadRepo: downloadRepo,

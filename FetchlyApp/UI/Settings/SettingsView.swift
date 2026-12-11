@@ -153,6 +153,9 @@ struct SettingsView: View {
                 }
             }
 
+            CategoriesSection()
+            ServerRulesSection()
+
             Section(t("settings.section.ytdlp")) {
                 HStack {
                     Text(t("settings.ytdlpVersion", ["version": ytdlpVersion ?? "…"]))

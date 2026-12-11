@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E1D57E5D0467AECDECCD8A71 /* OrganizationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */; };
+		59F40A94F86D30D55F16FFC7 /* PostActionRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18367550804868F13A2BD672 /* PostActionRunner.swift */; };
+		235F4303F7CBAFBF57443DEE /* OrganizationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EF360CDB100F77F6FEE1328 /* OrganizationStore.swift */; };
 		AF17AFBC960BF36571364D22 /* DownloadListStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AD40A2725EE96608358C2A8 /* DownloadListStore.swift */; };
 		29CF30C2FD6CC280EECDB574 /* KeychainHTTPCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB6DA5C16DB7D6FD76FBD86F /* KeychainHTTPCredentials.swift */; };
 		7784A6064FA4674F55B3785D /* LegacyBundleName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 411FF8279F530FDFDC79D027 /* LegacyBundleName.swift */; };
@@ -49,6 +52,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationSettings.swift; sourceTree = "<group>"; };
+		18367550804868F13A2BD672 /* PostActionRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostActionRunner.swift; sourceTree = "<group>"; };
+		4EF360CDB100F77F6FEE1328 /* OrganizationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizationStore.swift; sourceTree = "<group>"; };
 		2AD40A2725EE96608358C2A8 /* DownloadListStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadListStore.swift; sourceTree = "<group>"; };
 		FB6DA5C16DB7D6FD76FBD86F /* KeychainHTTPCredentials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHTTPCredentials.swift; sourceTree = "<group>"; };
 		411FF8279F530FDFDC79D027 /* LegacyBundleName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyBundleName.swift; sourceTree = "<group>"; };
@@ -116,6 +122,7 @@
 		5A3527472F164FEC6705F76A /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */,
 				F6C37A52C1C142ECAF2AFF13 /* OutputDirWarningView.swift */,
 				3C7D27CDA26A404C0568645B /* SettingsView.swift */,
 			);
@@ -235,6 +242,8 @@
 		E2C1D3857CBFCCF451E8776A /* App */ = {
 			isa = PBXGroup;
 			children = (
+				18367550804868F13A2BD672 /* PostActionRunner.swift */,
+				4EF360CDB100F77F6FEE1328 /* OrganizationStore.swift */,
 				2AD40A2725EE96608358C2A8 /* DownloadListStore.swift */,
 				FB6DA5C16DB7D6FD76FBD86F /* KeychainHTTPCredentials.swift */,
 				411FF8279F530FDFDC79D027 /* LegacyBundleName.swift */,
@@ -358,6 +367,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E1D57E5D0467AECDECCD8A71 /* OrganizationSettings.swift in Sources */,
+				59F40A94F86D30D55F16FFC7 /* PostActionRunner.swift in Sources */,
+				235F4303F7CBAFBF57443DEE /* OrganizationStore.swift in Sources */,
 				AF17AFBC960BF36571364D22 /* DownloadListStore.swift in Sources */,
 				29CF30C2FD6CC280EECDB574 /* KeychainHTTPCredentials.swift in Sources */,
 				7784A6064FA4674F55B3785D /* LegacyBundleName.swift in Sources */,

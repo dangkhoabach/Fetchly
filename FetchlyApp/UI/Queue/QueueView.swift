@@ -208,6 +208,8 @@ struct QueueView: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(download.url, forType: .string)
         }
+        // Decides what happens when it finishes; the folder was chosen at the start.
+        CategoryMenu(record: download) { try? AppServices.downloadRepo.setCategory(id: id, $0) }
         Divider()
         Button(t("queue.cancel"), role: .destructive) { Task { await viewModel.cancel(id) } }
     }

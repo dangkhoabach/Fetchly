@@ -384,6 +384,25 @@ struct HTTPEngineTests {
         #expect(samples.last! - samples.first! > 1 << 20, "and it keeps going: \(steps)")
     }
 
+    @Test func aServerRuleAddsItsHeadersAndLimitsTheSpeed() async throws {
+        let server = try TestHTTPServer(body: TestHTTPServer.content(size: 3 << 20))
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let repo = try DownloadRepository(dbQueue: AppDatabase(inMemory: DatabaseQueue()).dbQueue)
+        try OrganizationRepository(dbQueue: repo.dbQueue).save(
+            HostRule(host: "127.0.0.1", rateLimit: 2 << 20, headers: ["X-Token": "abc"])
+        )
+        let h = try harness(url: server.url, repo: repo)
+
+        let started = ContinuousClock.now
+        try await h.engine.start(h.job)
+        let path = try #require(completedPath(await outcome(of: h)))
+        let elapsed = ContinuousClock.now - started
+        #expect(elapsed > .milliseconds(1300), "3 MiB at the server's 2 MiB/s is 1.5 s")
+        #expect(elapsed < .seconds(4))
+        #expect(server.requests.allSatisfy { $0.headers["x-token"] == "abc" })
+        #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(server.body))
+    }
+
     /// A connection held back by the limit still notices a pause.
     @Test func aDownloadHeldByTheLimitPausesQuickly() async throws {
         let server = try TestHTTPServer(body: TestHTTPServer.content(size: 4 << 20))
