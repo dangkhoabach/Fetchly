@@ -4,10 +4,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A torrent link before it starts: what it holds, the files to download
-/// and how, and the folder it goes to.
+/// and how, and the folder it goes to. Download is in the sheet's footer.
 struct TorrentCard: View {
     let offer: TorrentOffer
-    @Bindable var viewModel: HomeViewModel
+    @Bindable var viewModel: AddDownloadViewModel
 
     /// The files shown, without libtorrent's padding between them.
     private var shown: [Int] {
@@ -44,23 +44,6 @@ struct TorrentCard: View {
             }
             .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-
-            HStack {
-                Spacer()
-                Button {
-                    Task { await viewModel.downloadTorrent() }
-                } label: {
-                    if viewModel.starting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(t("home.download"))
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-                .disabled(viewModel.starting || viewModel.torrentWantedSize == 0)
-            }
         }
     }
 

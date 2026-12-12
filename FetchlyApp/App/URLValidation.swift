@@ -5,7 +5,7 @@ import Foundation
 /// The argument lists already end options with `--`, so such a string can no
 /// longer actually be parsed as one — this is the second layer, and what
 /// turns a confusing `'--version' is not a valid URL` into a clear message
-/// before any process is spawned at all (Home's drag-and-drop fetches
+/// before any process is spawned at all (the Add sheet's drag-and-drop fetches
 /// whatever was dropped with no confirmation step).
 ///
 /// Deliberately narrow: yt-dlp resolves scheme-less input like

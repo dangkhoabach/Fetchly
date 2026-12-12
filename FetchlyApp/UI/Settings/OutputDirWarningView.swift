@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Tells the user the download folder can't be written to, and gives them
 /// the two ways out: re-allow the app in System Settings (the only fix for
-/// a TCC "Don't Allow"), or pick a different folder. Shown on Home so it's
+/// a TCC "Don't Allow"), or pick a different folder. Shown in the Add sheet so it's
 /// seen before a download starts, and in Settings next to the folder itself.
 ///
 /// The probe runs off the main thread because macOS blocks inside the

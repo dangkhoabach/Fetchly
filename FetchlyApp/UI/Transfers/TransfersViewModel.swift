@@ -179,7 +179,7 @@ final class TransfersViewModel {
     /// thumbnail-embedding treatment, because `audio_only` isn't recorded
     /// either. Storing it would need a schema change for a case this small.
     /// Chapter splitting is skipped here for the same reason — it's a
-    /// per-download choice made on Home, not a stored setting.
+    /// per-download choice made in the Add sheet, not a stored setting.
     func retry(_ record: Download) {
         Task {
             if let id = record.id, await AppServices.downloadManager.retry(downloadId: id) {

@@ -1,17 +1,15 @@
 import FetchlyCore
 import SwiftUI
 
-/// Home's "Grab a site" sheet: reads a page and the pages it links to, lists
-/// the files found and downloads the ones chosen.
+/// The Add sheet's "Grab a site" tab: reads a page and the pages it links
+/// to, lists the files found; the sheet's footer downloads the ones chosen.
 struct SiteGrabberView: View {
-    @State private var viewModel = SiteGrabberViewModel()
-    @Environment(\.dismiss) private var dismiss
+    @Bindable var viewModel: SiteGrabberViewModel
 
     private static let kindOrder: [SiteFile.Kind] = [.images, .documents, .media, .archives, .pages, .other]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(t("siteGrab.title")).font(.headline)
             Text(t("siteGrab.help")).font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -74,29 +72,8 @@ struct SiteGrabberView: View {
                 }
             }
             Text(t("siteGrab.folderHelp")).font(.caption).foregroundStyle(.secondary)
-
-            HStack {
-                Spacer()
-                Button(t("settings.cancel")) {
-                    viewModel.stop()
-                    dismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(t("siteGrab.download", ["count": "\(viewModel.chosenShown.count)"])) {
-                    Task {
-                        if await viewModel.download() {
-                            AppNavigationState.shared.selectedSection = .transfers(.all)
-                            dismiss()
-                        }
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(viewModel.scanning || viewModel.starting || viewModel.chosenShown.isEmpty)
-            }
         }
         .padding(20)
-        .frame(width: 560)
-        .onDisappear { viewModel.stop() }
     }
 
     private var kindToggles: some View {

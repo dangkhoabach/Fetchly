@@ -12,12 +12,12 @@ struct BatchItem: Identifiable {
     var message: String?
 }
 
-/// Ports `home-state.tsx` + `pages/Home.tsx`'s logic 1:1 onto
+/// The Add sheet's logic. Ports `home-state.tsx` + `pages/Home.tsx`'s logic 1:1 onto
 /// `AppServices.ytdlpClient`/`downloadManager` — same field names/flow, no
 /// React/Tauri IPC in between since both now live in the same process.
 @Observable
 @MainActor
-final class HomeViewModel {
+final class AddDownloadViewModel {
     var url = ""
     var loading = false
     var info: VideoInfo?
@@ -67,7 +67,6 @@ final class HomeViewModel {
     private(set) var duplicate: DownloadRepository.Duplicate?
     private(set) var startAfterDuplicate: (() async -> Void)?
 
-    var batchMode = false
     var batchText = ""
     var batchItems: [BatchItem] = []
     var batchRunning = false
@@ -346,7 +345,7 @@ final class HomeViewModel {
         defer { starting = false }
         do {
             try await downloadManager.start(request, kind: kind, torrentMetadata: torrentMetadata)
-            AppNavigationState.shared.selectedSection = .transfers(.all)
+            AppNavigationState.shared.showDownloads()
         } catch {
             errorMessage = "\(t("home.downloadStartError")): \(error)"
         }
@@ -382,7 +381,7 @@ final class HomeViewModel {
                 errorMessage = t("home.playlistEmpty")
                 return
             }
-            batchMode = true
+            AppNavigationState.shared.addTab = .batch
             batchItems = []
             batchText = entries.map(\.url).joined(separator: "\n")
         } catch {
@@ -572,7 +571,7 @@ final class HomeViewModel {
     /// the view whenever `AppNavigationState.shared.pendingFetchUrl` changes.
     func handlePendingFetch(_ pendingUrl: String) {
         let navigation = AppNavigationState.shared
-        batchMode = false
+        navigation.addTab = .link
         url = pendingUrl
         startFetch(overrideUrl: pendingUrl, referrer: navigation.pendingReferrer)
         navigation.pendingFetchUrl = nil
@@ -582,7 +581,7 @@ final class HomeViewModel {
     /// Several links from outside the app wait in the batch box for the
     /// user to start them.
     func handlePendingBatch(_ text: String) {
-        batchMode = true
+        AppNavigationState.shared.addTab = .batch
         batchItems = []
         batchText = text
         AppNavigationState.shared.pendingBatchText = nil

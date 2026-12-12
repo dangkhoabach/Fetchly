@@ -48,7 +48,7 @@
 		180C67DAF4E6718C90460069 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 394CF4045AA78118EEBF638E /* Localization.swift */; };
 		1CD1595D572D7661A81CD73E /* MenuBarPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 127E9939FB47E376C4183946 /* MenuBarPanelView.swift */; };
 		2B7560ADAE374D8E5A5D198C /* StatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C018D7D272CB30A4A2236CB6 /* StatusBarController.swift */; };
-		24827AD54DB4204A65F9C321 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F734AF09FE8A3EACCBE4AE5 /* HomeView.swift */; };
+		24827AD54DB4204A65F9C321 /* AddDownloadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F734AF09FE8A3EACCBE4AE5 /* AddDownloadView.swift */; };
 		307F942945EFEEC16F3FF051 /* AppDatabaseLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AD590397FF22B7FEB775803 /* AppDatabaseLocation.swift */; };
 		33C6F11D8E24FA91DD7F0281 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78C58512F45E54911228364D /* AppUpdater.swift */; };
 		402C4C7D10612D2806FA3D64 /* TransfersViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31095241CFC98CB987F23657 /* TransfersViewModel.swift */; };
@@ -82,7 +82,7 @@
 		E937F52624E1F17DCDDFC97B /* RecentLinksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E259D6F18A88BB7163332456 /* RecentLinksView.swift */; };
 		EAF707EEE1AA7E837E46F20D /* FetchlyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 90268290BF21C1BD64371BE2 /* FetchlyCore */; };
 		EC19E60CC304A1069F42E57D /* AppNavigationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E308C10C80A18B2C49C97C /* AppNavigationState.swift */; };
-		F96C567FFE6ADE25CD128C1F /* HomeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E79006CDE76302A44B3BB36 /* HomeViewModel.swift */; };
+		F96C567FFE6ADE25CD128C1F /* AddDownloadViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E79006CDE76302A44B3BB36 /* AddDownloadViewModel.swift */; };
 		FFCEEA9708058A27D5E1213A /* TransfersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B64372E6A8DD3A00936EC016 /* TransfersView.swift */; };
 /* End PBXBuildFile section */
 
@@ -180,7 +180,7 @@
 		904297B3BDED2480AC080C72 /* SidebarSettingsRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarSettingsRow.swift; sourceTree = "<group>"; };
 		45C8C3D6B8A24EDB992DC41A /* WindowAccessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowAccessor.swift; sourceTree = "<group>"; };
 		47B563CA273AC7A9704F5471 /* BackgroundServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundServices.swift; sourceTree = "<group>"; };
-		5E79006CDE76302A44B3BB36 /* HomeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeViewModel.swift; sourceTree = "<group>"; };
+		5E79006CDE76302A44B3BB36 /* AddDownloadViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddDownloadViewModel.swift; sourceTree = "<group>"; };
 		6A900F0B3FB665F562B93429 /* FetchlyApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FetchlyApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		75A4355702C40C33C9174C67 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		78C58512F45E54911228364D /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
@@ -189,7 +189,7 @@
 		8C3A0C8A67698EFC6DEC30B3 /* AboutWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutWindow.swift; sourceTree = "<group>"; };
 		89E240618A429FF218AEA736 /* WatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchView.swift; sourceTree = "<group>"; };
 		9AD590397FF22B7FEB775803 /* AppDatabaseLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDatabaseLocation.swift; sourceTree = "<group>"; };
-		9F734AF09FE8A3EACCBE4AE5 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		9F734AF09FE8A3EACCBE4AE5 /* AddDownloadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddDownloadView.swift; sourceTree = "<group>"; };
 		9FC884BA579ECB24B66FE75E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A00FB7969D28104831707BA4 /* WatchViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchViewModel.swift; sourceTree = "<group>"; };
 		A0E308C10C80A18B2C49C97C /* AppNavigationState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNavigationState.swift; sourceTree = "<group>"; };
@@ -313,7 +313,7 @@
 				C018D7D272CB30A4A2236CB6 /* StatusBarController.swift */,
 				2A0D955A13140FF78D5FF942 /* MenuBarStatsViewModel.swift */,
 				B56E19B3DBE3FDB313621102 /* NativeSearchField.swift */,
-				9BFCE8BCF83EDFB42F244ABA /* Home */,
+				9BFCE8BCF83EDFB42F244ABA /* AddDownload */,
 				8D0B7F8227A01ACD7F2223A6 /* Library */,
 				E29817C039285A2D1F192AE2 /* Transfers */,
 				5A3527472F164FEC6705F76A /* Settings */,
@@ -333,16 +333,16 @@
 			path = Watch;
 			sourceTree = "<group>";
 		};
-		9BFCE8BCF83EDFB42F244ABA /* Home */ = {
+		9BFCE8BCF83EDFB42F244ABA /* AddDownload */ = {
 			isa = PBXGroup;
 			children = (
 				17F86ACE4CDCD94112746101 /* SiteGrabberViewModel.swift */,
 				AADE88213AEEBF823BED384F /* SiteGrabberView.swift */,
 				FE3F65BD4D2A945B963F47CF /* TorrentCard.swift */,
-				9F734AF09FE8A3EACCBE4AE5 /* HomeView.swift */,
-				5E79006CDE76302A44B3BB36 /* HomeViewModel.swift */,
+				9F734AF09FE8A3EACCBE4AE5 /* AddDownloadView.swift */,
+				5E79006CDE76302A44B3BB36 /* AddDownloadViewModel.swift */,
 			);
-			path = Home;
+			path = AddDownload;
 			sourceTree = "<group>";
 		};
 		9C6F7B6004ADB4731D8C3BB0 = {
@@ -655,8 +655,8 @@
 				F3769EA633D871D93C72630F /* SidebarSettingsRow.swift in Sources */,
 				BCCADC9B06D560E40B7783A0 /* FetchlyApp.swift in Sources */,
 				9665F058A1C6D47274DA4AE2 /* DownloadEventCenter.swift in Sources */,
-				24827AD54DB4204A65F9C321 /* HomeView.swift in Sources */,
-				F96C567FFE6ADE25CD128C1F /* HomeViewModel.swift in Sources */,
+				24827AD54DB4204A65F9C321 /* AddDownloadView.swift in Sources */,
+				F96C567FFE6ADE25CD128C1F /* AddDownloadViewModel.swift in Sources */,
 				E937F52624E1F17DCDDFC97B /* RecentLinksView.swift in Sources */,
 				4A6B97B1B5F5A8B6CBDEB0D0 /* RecentLinksViewModel.swift in Sources */,
 				180C67DAF4E6718C90460069 /* Localization.swift in Sources */,

@@ -18,11 +18,11 @@ final class RecentLinksViewModel {
         recentLinks = (try? AppServices.urlHistoryRepo.list()) ?? recentLinks
     }
 
-    /// Mirrors `Library.tsx::handleRefetch` — hands off to Home via shared
-    /// navigation state instead of a router push.
+    /// Mirrors `Library.tsx::handleRefetch` — hands off to the Add sheet via
+    /// shared navigation state instead of a router push.
     func refetch(_ url: String) {
         AppNavigationState.shared.pendingFetchUrl = url
-        AppNavigationState.shared.selectedSection = .home
+        AppNavigationState.shared.openAdd()
     }
 
     func deleteRecent(_ id: Int64) {

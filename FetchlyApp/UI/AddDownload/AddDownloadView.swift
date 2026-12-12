@@ -3,7 +3,7 @@ import FetchlyCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Sizes on Home's cards, in binary units as yt-dlp shows them.
+/// Sizes on the Add sheet's cards, in binary units as yt-dlp shows them.
 func formatSize(_ bytes: Int64?) -> String {
     guard let bytes, bytes > 0 else { return "—" }
     let mb = Double(bytes) / (1024 * 1024)
@@ -17,52 +17,43 @@ private func formatDuration(_ seconds: Double?) -> String {
     return "\(m):\(String(format: "%02d", s))"
 }
 
-struct HomeView: View {
-    @State private var viewModel = HomeViewModel()
+/// The Add sheet: one link, several links, or the files of a site, with
+/// Close and the tab's main action at the bottom. Everything in it is
+/// dropped when it closes; a download that starts closes it on the list.
+struct AddDownloadView: View {
+    @State private var viewModel = AddDownloadViewModel()
+    @State private var siteGrabber = SiteGrabberViewModel()
     @Bindable private var navigation = AppNavigationState.shared
     @FocusState private var linkFieldFocused: Bool
-    @State private var showSiteGrabber = false
+    @State private var recentLinks: [UrlHistoryEntry] = []
+
+    /// Recent links offered under an empty link field.
+    private static let recentShown = 6
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let errorMessage = viewModel.errorMessage {
-                    Text(errorMessage)
-                        .foregroundStyle(.red)
-                        .font(.callout)
-                    if viewModel.plainFileOffer != nil {
-                        Button(t("home.downloadAsFile")) { Task { await viewModel.downloadPlainFile() } }
-                            .buttonStyle(.bordered)
-                    }
-                }
-
-                // Before the URL field on purpose: a folder macOS won't let
-                // the app write to fails every download at the very end.
-                OutputDirWarningView()
-
-                if viewModel.batchMode {
-                    batchSection
+        VStack(spacing: 0) {
+            Picker(t("nav.home"), selection: $navigation.addTab) {
+                Text(t("add.tabLink")).tag(AddTab.link)
+                Text(t("add.tabBatch")).tag(AddTab.batch)
+                Text(t("add.tabSite")).tag(AddTab.site)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(12)
+            Divider()
+            ScrollView {
+                if navigation.addTab == .site {
+                    SiteGrabberView(viewModel: siteGrabber)
                 } else {
-                    fetchSection
-                    if viewModel.loading, let note = viewModel.loadingNote {
-                        Text(note)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    warningsSection
-                    if let link = viewModel.fileLink {
-                        fileSection(link)
-                    } else if let torrent = viewModel.torrent {
-                        TorrentCard(offer: torrent, viewModel: viewModel)
-                    } else if let info = viewModel.info {
-                        infoSection(info)
-                    }
+                    linkAndBatch.padding(20)
                 }
             }
-            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            Divider()
+            footer
         }
-        .frame(minWidth: 480, minHeight: 360)
-        .sheet(isPresented: $showSiteGrabber) { SiteGrabberView() }
+        .frame(width: 680, height: 600)
         .confirmationDialog(
             duplicateTitle, isPresented: Binding(
                 get: { viewModel.duplicate != nil },
@@ -77,7 +68,7 @@ struct HomeView: View {
                 }
             case .inQueue:
                 Button(t("home.duplicateShowQueue")) {
-                    navigation.selectedSection = .transfers(.all)
+                    navigation.showDownloads()
                     Task { await viewModel.resolveDuplicate(downloadAgain: false) }
                 }
             case nil:
@@ -93,35 +84,8 @@ struct HomeView: View {
             case nil: EmptyView()
             }
         }
-        // A plain, unstyled `Button` — not a `Toggle`, even a `.button`-styled
-        // one — matching SignalBar's proven lesson: anything but a bare
-        // `Button` here stops looking like a "real" toolbar control to the
-        // system and falls back to a generic floating switch instead of the
-        // native round toolbar-button chrome (and its Liquid Glass material
-        // on macOS 26+). The icon itself reflects on/off state.
-        // Guarded the same way as the list's toolbar: `.toolbar` content
-        // is collected regardless of this view's own opacity, and with all
-        // sections staying mounted at once it would otherwise keep showing
-        // up while another section is active.
-        .toolbar {
-            if navigation.selectedSection == .home {
-                ToolbarItemGroup(placement: .automatic) {
-                    Button {
-                        viewModel.batchMode.toggle()
-                        viewModel.batchItems = []
-                    } label: {
-                        Label(t("home.batchMode"), systemImage: viewModel.batchMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle")
-                    }
-                    Button {
-                        showSiteGrabber = true
-                    } label: {
-                        Label(t("siteGrab.open"), systemImage: "square.stack.3d.down.right")
-                    }
-                }
-            }
-        }
-        .task(id: AppNavigationState.shared.pendingFetchUrl) {
-            if let pending = AppNavigationState.shared.pendingFetchUrl {
+        .task(id: navigation.pendingFetchUrl) {
+            if let pending = navigation.pendingFetchUrl {
                 viewModel.handlePendingFetch(pending)
             }
         }
@@ -130,8 +94,13 @@ struct HomeView: View {
                 viewModel.handlePendingBatch(text)
             }
         }
+        // New text is a new batch: the results of the last one go, and with
+        // them Show Downloads, so it can be started.
+        .onChange(of: viewModel.batchText) {
+            if !viewModel.batchRunning { viewModel.batchItems = [] }
+        }
         .onChange(of: navigation.linkFieldFocusTick) {
-            viewModel.batchMode = false
+            navigation.addTab = .link
             linkFieldFocused = true
         }
         // Mirrors the old Tauri app's page-level `onDrop`: dragging a link
@@ -142,13 +111,162 @@ struct HomeView: View {
         // `text/plain` fallback.
         .onDrop(of: [.url, .plainText], isTargeted: nil, perform: handleDrop)
         // "Copy a link in the browser, switch back here" is the common path,
-        // so offer it on activation — and on first appearance, since the app
-        // may already be frontmost when Home is first shown.
-        .onAppear { viewModel.suggestClipboardURL() }
+        // so offer it when the sheet opens and when the app comes forward.
+        .onAppear {
+            viewModel.suggestClipboardURL()
+            recentLinks = Array(((try? AppServices.urlHistoryRepo.list()) ?? []).prefix(Self.recentShown))
+            if navigation.addTab == .link { linkFieldFocused = true }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            guard navigation.selectedSection == .home else { return }
             viewModel.suggestClipboardURL()
         }
+        // A fetch or a scan left running would go on with nothing to show it.
+        .onDisappear {
+            viewModel.cancelFetch()
+            siteGrabber.stop()
+        }
+    }
+
+    private var linkAndBatch: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage)
+                    .foregroundStyle(.red)
+                    .font(.callout)
+                if viewModel.plainFileOffer != nil {
+                    Button(t("home.downloadAsFile")) { Task { await viewModel.downloadPlainFile() } }
+                        .buttonStyle(.bordered)
+                }
+            }
+
+            // Before the URL field on purpose: a folder macOS won't let
+            // the app write to fails every download at the very end.
+            OutputDirWarningView()
+
+            if navigation.addTab == .batch {
+                batchSection
+            } else {
+                fetchSection
+                if viewModel.loading, let note = viewModel.loadingNote {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                warningsSection
+                if let link = viewModel.fileLink {
+                    fileSection(link)
+                } else if let torrent = viewModel.torrent {
+                    TorrentCard(offer: torrent, viewModel: viewModel)
+                } else if let info = viewModel.info {
+                    infoSection(info)
+                } else if !viewModel.loading, viewModel.errorMessage == nil {
+                    recentSection
+                }
+            }
+        }
+    }
+
+    /// Links fetched before, to fetch again with one click.
+    @ViewBuilder
+    private var recentSection: some View {
+        if !recentLinks.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t("library.tabRecent"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 4)
+                ForEach(recentLinks) { entry in
+                    Button {
+                        viewModel.url = entry.url
+                        viewModel.startFetch()
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: entry.title).lineLimit(1)
+                                Text(verbatim: entry.url)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            Spacer()
+            Button(t("add.close")) { navigation.showAddDownload = false }
+                .keyboardShortcut(.cancelAction)
+            primaryButton
+        }
+        .controlSize(.large)
+        .padding(12)
+    }
+
+    /// The tab's main action; none while a link has nothing to download yet,
+    /// where the field's own Fetch button leads.
+    @ViewBuilder
+    private var primaryButton: some View {
+        switch navigation.addTab {
+        case .link:
+            if viewModel.fileLink != nil {
+                primary(t("home.download"), busy: viewModel.starting, disabled: viewModel.starting) {
+                    await viewModel.downloadFile()
+                }
+            } else if viewModel.torrent != nil {
+                primary(t("home.download"), busy: viewModel.starting, disabled: viewModel.starting || viewModel.torrentWantedSize == 0) {
+                    await viewModel.downloadTorrent()
+                }
+            } else if viewModel.info != nil {
+                primary(t("home.download"), busy: viewModel.starting, disabled: viewModel.starting || viewModel.selectedFormatId == nil) {
+                    await viewModel.download()
+                }
+            }
+        case .batch:
+            if !viewModel.batchRunning, !viewModel.batchItems.isEmpty {
+                Button(t("add.showDownloads")) { navigation.showDownloads() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                primary(
+                    t("home.batchSubmit"), busy: viewModel.batchRunning,
+                    disabled: viewModel.batchRunning || (viewModel.batchLinks ?? []).isEmpty
+                ) {
+                    await viewModel.submitBatch()
+                }
+            }
+        case .site:
+            primary(
+                t("siteGrab.download", ["count": "\(siteGrabber.chosenShown.count)"]), busy: siteGrabber.starting,
+                disabled: siteGrabber.scanning || siteGrabber.starting || siteGrabber.chosenShown.isEmpty
+            ) {
+                if await siteGrabber.download() { navigation.showDownloads() }
+            }
+        }
+    }
+
+    private func primary(_ title: String, busy: Bool, disabled: Bool, action: @escaping @MainActor () async -> Void) -> some View {
+        Button {
+            Task { await action() }
+        } label: {
+            if busy {
+                ProgressView().controlSize(.small)
+            } else {
+                Text(title)
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .keyboardShortcut(.defaultAction)
+        .disabled(disabled)
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -331,23 +449,6 @@ struct HomeView: View {
             }
             .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-
-            HStack {
-                Spacer()
-                Button {
-                    Task { await viewModel.downloadFile() }
-                } label: {
-                    if viewModel.starting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(t("home.download"))
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-                .disabled(viewModel.starting)
-            }
         }
     }
 
@@ -441,21 +542,6 @@ struct HomeView: View {
                 formatTable(imageFormats, icon: "photo")
             }
 
-            HStack {
-                Spacer()
-                Button {
-                    Task { await viewModel.download() }
-                } label: {
-                    if viewModel.starting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(t("home.download"))
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(viewModel.starting || viewModel.selectedFormatId == nil)
-            }
         }
     }
 
@@ -590,27 +676,6 @@ struct HomeView: View {
                 Label(t("home.audioOnly"), systemImage: "music.note")
             }
             .toggleStyle(.switch)
-
-            HStack {
-                Button {
-                    Task { await viewModel.submitBatch() }
-                } label: {
-                    if viewModel.batchRunning {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(t("home.batchSubmit"))
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(viewModel.batchRunning || (viewModel.batchLinks ?? []).isEmpty)
-
-                if !viewModel.batchRunning, !viewModel.batchItems.isEmpty {
-                    Button(t("transfers.all")) { AppNavigationState.shared.selectedSection = .transfers(.all) }
-                        .buttonStyle(.bordered)
-                        .controlSize(.large)
-                }
-            }
 
             if !viewModel.batchItems.isEmpty {
                 // A real `List`, height-capped since it's embedded inside

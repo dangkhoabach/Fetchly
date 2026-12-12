@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// ⌘V in the main window outside a text field pastes the links on the
-    /// clipboard into Home, wherever the window is.
+    /// clipboard into the Add sheet, wherever the window is.
     private func pasteLinksAnywhere() {
         // Key events arrive on the main thread.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in

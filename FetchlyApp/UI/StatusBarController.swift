@@ -29,7 +29,7 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.setAccessibilityTitle("Fetchly")
         item.button?.addSubview(NSHostingView(rootView: OpenWindowKeeper()))
-        // A link, text or a file dropped on the icon goes to Home.
+        // A link, text or a file dropped on the icon goes to the Add sheet.
         item.button?.window?.registerForDraggedTypes([.URL, .fileURL, .string])
         item.button?.window?.delegate = dropTarget
         statusItem = item

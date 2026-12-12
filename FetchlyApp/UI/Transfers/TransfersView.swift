@@ -72,12 +72,11 @@ struct TransfersView: View {
     private var toolbarItems: some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
             Button {
-                navigation.selectedSection = .home
-                navigation.linkFieldFocusTick += 1
+                navigation.openAdd()
             } label: {
-                Label(t("menu.addLink"), systemImage: "plus")
+                Label(t("nav.home"), systemImage: "plus")
             }
-            .help(t("menu.addLink"))
+            .help(t("nav.home"))
             Button {
                 Task { await viewModel.pauseAll() }
             } label: {

@@ -2,8 +2,8 @@ import FetchlyCore
 import Foundation
 
 /// Composition root: resolves the real sidecar binary paths and wires up
-/// every Core type that needs them, shared by Home and
-/// Queue/Library/Watch.
+/// every Core type that needs them, shared by the Add sheet, the download
+/// list and Watch.
 enum AppServices {
     static let ytdlpURL = resolvedBinaryURL(name: "yt-dlp")
     static let ffmpegURL = resolvedBinaryURL(name: "ffmpeg")

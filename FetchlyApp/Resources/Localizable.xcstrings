@@ -39,23 +39,6 @@
         }
       }
     },
-    "home.batchMode": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Batch mode"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chế độ hàng loạt"
-          }
-        }
-      }
-    },
     "home.batchPlaceholder": {
       "extractionState": "manual",
       "localizations": {
@@ -2380,23 +2363,6 @@
         }
       }
     },
-    "nav.group.download": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tải về"
-          }
-        }
-      }
-    },
     "queue.paused": {
       "extractionState": "manual",
       "localizations": {
@@ -2709,13 +2675,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show Queue"
+            "value": "Show Downloads"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Xem hàng đợi"
+            "value": "Xem các lượt tải"
           }
         }
       }
@@ -8721,40 +8687,6 @@
         }
       }
     },
-    "siteGrab.open": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grab a Site…"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tải từ trang web…"
-          }
-        }
-      }
-    },
-    "siteGrab.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Grab a site"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tải từ trang web"
-          }
-        }
-      }
-    },
     "siteGrab.help": {
       "extractionState": "manual",
       "localizations": {
@@ -9713,13 +9645,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search by title, site or file name; choosing a result opens it in the Library."
+            "value": "Search by title, site or file name; choosing a result shows it in the download list."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tìm theo tiêu đề, trang web hay tên tệp; chọn một kết quả sẽ mở nó trong Lịch sử."
+            "value": "Tìm theo tiêu đề, trang web hay tên tệp; chọn một kết quả sẽ hiện nó trong danh sách tải."
           }
         }
       }
@@ -10043,6 +9975,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chưa có gì trong mục {kind}"
+          }
+        }
+      }
+    },
+    "add.tabLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link"
+          }
+        }
+      }
+    },
+    "add.tabBatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several Links"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhiều link"
+          }
+        }
+      }
+    },
+    "add.tabSite": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grab a Site"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy cả trang"
+          }
+        }
+      }
+    },
+    "add.close": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng"
+          }
+        }
+      }
+    },
+    "add.showDownloads": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Downloads"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem các lượt tải"
           }
         }
       }

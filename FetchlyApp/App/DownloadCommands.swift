@@ -21,9 +21,8 @@ struct DownloadCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button(t("menu.addLink")) {
                 let navigation = AppNavigationState.shared
-                navigation.selectedSection = .home
+                navigation.openAdd()
                 navigation.linkFieldFocusTick += 1
-                WindowPresenter.showMainWindow()
             }
             .keyboardShortcut("n", modifiers: .command)
             Button(t("menu.createTorrent")) {

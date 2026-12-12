@@ -23,7 +23,6 @@ enum TransferFilter: String, CaseIterable, Hashable {
 }
 
 enum SidebarSection: Hashable, Identifiable {
-    case home
     case transfers(TransferFilter)
     case kind(FileCategory)
     case channels, feeds, recent, statistics, settings
@@ -31,7 +30,6 @@ enum SidebarSection: Hashable, Identifiable {
 
     /// The sidebar's groups, by `t()` key, in order; Settings is pinned under them.
     static let groups: [(titleKey: String, sections: [SidebarSection])] = [
-        ("nav.group.download", [.home]),
         ("nav.group.transfers", TransferFilter.allCases.map { .transfers($0) }),
         ("nav.group.kinds", FileCategory.allCases.map { .kind($0) }),
         ("nav.group.sources", [.channels, .feeds, .recent, .statistics]),
@@ -48,7 +46,6 @@ enum SidebarSection: Hashable, Identifiable {
     @MainActor
     var label: String {
         switch self {
-        case .home: t("nav.home")
         case .transfers(let filter): filter.label
         case .kind(let category): category.label
         case .channels: t("watch.kindChannels")
@@ -61,7 +58,6 @@ enum SidebarSection: Hashable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .home: "plus.circle"
         case .transfers(let filter): filter.systemImage
         case .kind(let category): category.systemImage
         case .channels: "play.rectangle.on.rectangle"
@@ -73,28 +69,48 @@ enum SidebarSection: Hashable, Identifiable {
     }
 }
 
+/// The Add sheet's tabs: one link, several links, or the files of a site.
+enum AddTab: Hashable {
+    case link, batch, site
+}
+
 /// Cross-section navigation, shared across the sidebar's destinations —
-/// mirrors `home-state.tsx`'s `pendingFetchUrl` (Library's "Recent links" →
-/// re-fetch on Home) plus the section switch itself, which react-router
+/// mirrors `home-state.tsx`'s `pendingFetchUrl` ("Recent links" → fetch
+/// again in the Add sheet) plus the section switch itself, which react-router
 /// handled implicitly via routes.
 @Observable
 @MainActor
 final class AppNavigationState {
     static let shared = AppNavigationState()
 
-    var selectedSection: SidebarSection = .home
+    var selectedSection: SidebarSection = .transfers(.all)
+    /// The Add sheet over the window, and the tab it shows.
+    var showAddDownload = false
+    var addTab = AddTab.link
 
-    /// Set by another section (e.g. Library's "Recent links" tab)
-    /// to ask Home to re-fetch a URL as soon as it's visible. Home clears it
-    /// once handled.
+    /// Opens the Add sheet on a tab and brings the window forward.
+    func openAdd(_ tab: AddTab = .link) {
+        addTab = tab
+        showAddDownload = true
+        WindowPresenter.showMainWindow()
+    }
+
+    /// Closes the Add sheet on the list, where what it started shows.
+    func showDownloads() {
+        showAddDownload = false
+        selectedSection = .transfers(.all)
+    }
+
+    /// Set by another section (e.g. "Recent links") to ask the Add sheet to
+    /// fetch a URL as soon as it's open. The sheet clears it once handled.
     var pendingFetchUrl: String?
     /// The page the pending link came from, when the sender said.
     var pendingReferrer: String?
-    /// Several links from outside the app, for Home's batch box.
+    /// Several links from outside the app, for the Add sheet's batch box.
     var pendingBatchText: String?
-    /// Bumped to put the cursor in Home's link field (⌘N).
+    /// Bumped to put the cursor in the Add sheet's link field (⌘N).
     var linkFieldFocusTick = 0
-    /// The Create Torrent sheet, shown over the queue.
+    /// The Create Torrent sheet, shown over the list.
     var showCreateTorrent = false
     /// A row for the transfer list to select, such as one chosen in Spotlight.
     var pendingTransferSelection: Int64?

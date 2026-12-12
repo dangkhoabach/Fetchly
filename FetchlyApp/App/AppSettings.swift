@@ -3,7 +3,7 @@ import Foundation
 
 /// Plain `UserDefaults`-backed settings storage — mirrors `settings.ts`'s
 /// localStorage keys/defaults exactly. The Settings UI reads and writes
-/// through these same functions; Home only needs the read side (with
+/// through these same functions; the Add sheet only needs the read side (with
 /// sensible defaults).
 enum AppSettings {
     // UserDefaults is documented by Apple as thread-safe; Swift 6 just can't

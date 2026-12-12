@@ -2,8 +2,8 @@ import FetchlyCore
 import Foundation
 import Observation
 
-/// Reads a site's pages and lists the files they link to, for Home's
-/// "Grab a site" sheet.
+/// Reads a site's pages and lists the files they link to, for the Add
+/// sheet's "Grab a site" tab.
 @Observable
 @MainActor
 final class SiteGrabberViewModel {

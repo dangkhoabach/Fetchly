@@ -1,3 +1,4 @@
+import FetchlyCore
 import SwiftUI
 
 /// Sidebar shell: one list of downloads filtered by state or kind, the
@@ -55,16 +56,13 @@ struct ContentView: View {
         } detail: {
             // Each section stays mounted (ZStack + opacity, not a `switch`):
             // a `switch` drops the hidden ones' views and their `@State`, so a
-            // Home fetch in progress, a typed-but-unsubmitted URL or the
-            // list's search text would reset the moment you switched away and
-            // back, and the list's poll loop would stop. Every state and kind
+            // typed-but-unsubmitted channel or feed address or the list's
+            // search text would reset the moment you switched away and back,
+            // and the list's poll loop would stop. Every state and kind
             // filter is the same `TransfersView`, so its selection and search
             // carry across them. Settings is pure `@AppStorage`, nothing
             // transient to lose, so it is made lazily, over the others.
             ZStack {
-                HomeView()
-                    .opacity(navigation.selectedSection == .home ? 1 : 0)
-                    .allowsHitTesting(navigation.selectedSection == .home)
                 TransfersView()
                     .opacity(navigation.selectedSection.showsTransfers ? 1 : 0)
                     .allowsHitTesting(navigation.selectedSection.showsTransfers)
@@ -85,6 +83,24 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 700, minHeight: 420)
+        .sheet(isPresented: $navigation.showAddDownload) { AddDownloadView() }
+        // A link dropped anywhere on the window opens the Add sheet with it.
+        // A browser's address bar gives a URL, other apps text.
+        .onDrop(of: [.url, .plainText], isTargeted: nil) { providers in
+            guard let provider = providers.first else { return false }
+            if provider.canLoadObject(ofClass: URL.self) {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    Task { @MainActor in LinkInbox.receive([url.absoluteString]) }
+                }
+            } else {
+                _ = provider.loadObject(ofClass: NSString.self) { text, _ in
+                    guard let text = text as? String else { return }
+                    Task { @MainActor in LinkInbox.receive(IncomingLinks.links(in: text)) }
+                }
+            }
+            return true
+        }
         .onAppear { sidebarFocused = true }
         // Swapping the detail view (any sidebar click that actually changes
         // tabs) seems to drop first-responder status back off the sidebar's

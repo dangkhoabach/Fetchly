@@ -3,7 +3,7 @@ import FetchlyCore
 import SwiftUI
 
 /// Ports `pages/Settings.tsx`. Plain `@AppStorage`, no view model — every key
-/// matches what `AppSettings`'s read-only helpers (Home/Watch/download flow)
+/// matches what `AppSettings`'s read-only helpers (Add sheet/Watch/download flow)
 /// already look up, so a change here takes effect on the very next fetch/
 /// download without any extra wiring.
 ///

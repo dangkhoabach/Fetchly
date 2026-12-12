@@ -3,7 +3,7 @@ import FetchlyCore
 
 /// Links from outside the app (a `fetchly://` or `magnet:` link, a `.torrent`
 /// file, the Services menu, a drop on the Dock icon or the menu bar icon, ⌘V
-/// in the window) go to Home: one
+/// in the window) go to the Add sheet: one
 /// link is looked up there, several fill the batch box. The user sees what
 /// they are and starts the download, so nothing another app sends starts
 /// by itself.
@@ -41,8 +41,7 @@ enum LinkInbox {
         } else {
             navigation.pendingBatchText = links.joined(separator: "\n")
         }
-        navigation.selectedSection = .home
-        WindowPresenter.showMainWindow()
+        navigation.openAdd(links.count == 1 ? .link : .batch)
     }
 }
 
