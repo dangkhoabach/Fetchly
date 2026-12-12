@@ -184,6 +184,31 @@ public struct AppDatabase: Sendable {
                 """)
         }
 
+        // RSS and Atom feeds whose new torrents download by themselves, and
+        // the items each one has seen.
+        migrator.registerMigration("v6_torrentFeeds") { db in
+            try db.execute(sql: """
+                CREATE TABLE torrent_feeds (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    url TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    interval_minutes INTEGER NOT NULL DEFAULT 30,
+                    must_contain TEXT NOT NULL DEFAULT '',
+                    must_not_contain TEXT NOT NULL DEFAULT '',
+                    output_dir TEXT NOT NULL,
+                    last_checked_at TEXT,
+                    last_error TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE torrent_feed_items (
+                    feed_id INTEGER NOT NULL REFERENCES torrent_feeds(id) ON DELETE CASCADE,
+                    item_id TEXT NOT NULL,
+                    PRIMARY KEY (feed_id, item_id)
+                );
+                """)
+        }
+
         return migrator
     }
 }

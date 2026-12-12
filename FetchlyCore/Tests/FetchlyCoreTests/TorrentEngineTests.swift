@@ -654,6 +654,41 @@ struct TorrentEngineTests {
         try expectSameFiles(swarm, in: elsewhere)
     }
 
+    /// A feed's torrents start once: a magnet link is found again by its
+    /// link while it waits for its metadata and by its info-hash after, and a
+    /// .torrent file by its info-hash at once.
+    @Test func feedTorrentsStartOnce() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let feed = try await swarm(name: "feed", files: ["one.bin": 1 << 20])
+        let other = try await swarm(name: "listed", single: 256 << 10)
+        let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
+        let manager = DownloadManager(
+            ytdlpURL: URL(fileURLWithPath: "/usr/bin/false"), ffmpegURL: nil, downloadRepo: repo,
+            partialsDirectory: root.appendingPathComponent("partials"), torrentSettings: Self.loopback(),
+            torrentBackend: LibtorrentBackend()
+        )
+        defer { Task { await manager.shutdown() } }
+
+        let magnet = try #require(TorrentInfo.magnetLink(for: feed.metadata)) + "&x.pe=127.0.0.1:\(feed.port)"
+        let id = try #require(try await manager.startFeedTorrent(magnet, title: "From a feed", outputDir: outputDir.path))
+        #expect(try await manager.startFeedTorrent(magnet, title: "Again", outputDir: outputDir.path) == nil)
+        try await until("completed", timeout: .seconds(30)) { try repo.status(id: id) == .completed }
+        try expectSameFiles(feed)
+        let bare = try #require(TorrentInfo.magnetLink(for: feed.metadata))
+        #expect(try await manager.startFeedTorrent(bare, title: "Same hash", outputDir: outputDir.path) == nil)
+
+        let server = try TestHTTPServer(body: other.metadata)
+        defer { server.stop() }
+        let link = "http://127.0.0.1:\(server.port)/listed.torrent"
+        let listed = try #require(try await manager.startFeedTorrent(link, title: "listed", outputDir: outputDir.path))
+        #expect(try repo.torrentState(id: listed)?.infoHash == other.info.infoHash)
+        #expect(try await manager.startFeedTorrent(link, title: "listed", outputDir: outputDir.path) == nil)
+        await #expect(throws: TorrentError.self) {
+            try await manager.startFeedTorrent("magnet:?dn=nothing", title: "x", outputDir: outputDir.path)
+        }
+        #expect(try repo.list().count == 2)
+    }
+
     // MARK: - Pieces
 
     @Test func removeFilesDeletesOnlyWhatTheTorrentWrote() throws {
@@ -782,6 +817,10 @@ struct TorrentEngineTests {
         let failed = await event(harness, swarm, Self.ended)
         #expect(failed == .failed(id: harness.id, message: "The torrent engine stopped unexpectedly"))
         #expect(await !harness.engine.hasSession)
+        // A real crash drops the connections with the process; here the old
+        // session closes on another queue, and the seeder takes one peer per
+        // address.
+        try await until("the seeder let the lost session go") { swarm.seeder.status(id: 1)?.peers == 0 }
 
         await harness.log.clear()
         try await harness.engine.start(harness.job)

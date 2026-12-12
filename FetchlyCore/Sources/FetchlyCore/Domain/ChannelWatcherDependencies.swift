@@ -15,3 +15,4 @@ public protocol DownloadStarting: Sendable {
 
 extension YtdlpClient: PlaylistDumping {}
 extension DownloadManager: DownloadStarting {}
+extension DownloadManager: FeedTorrentStarting {}

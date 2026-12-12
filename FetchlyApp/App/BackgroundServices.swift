@@ -30,6 +30,19 @@ enum BackgroundServices {
             }
         }
 
+        Task { await AppServices.torrentFeedWatcher.start() }
+        Task {
+            for await event in AppServices.torrentFeedWatcher.events {
+                switch event {
+                case .newTorrent(let feedTitle, let title, _):
+                    guard AppSettings.notificationsEnabled() else { continue }
+                    await NotificationManager.shared.notify(
+                        title: t("notification.feedNewTorrent.title", ["feed": feedTitle]), body: title, route: "queue"
+                    )
+                }
+            }
+        }
+
         NotificationManager.shared.onRouteSelected = { route in
             switch route {
             case "queue": AppNavigationState.shared.selectedSection = .queue

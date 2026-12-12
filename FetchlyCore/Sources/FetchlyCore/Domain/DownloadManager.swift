@@ -118,6 +118,7 @@ public actor DownloadManager {
 
     /// Samples the running downloads once a second while any run.
     private var sampler: Task<Void, Never>?
+    private let userAgent: String
     private var lastWritten: [Int64: Int64] = [:]
     private var rowSpeeds: [Int64: [Double]] = [:]
     private var totalSpeeds: [Double] = []
@@ -152,6 +153,7 @@ public actor DownloadManager {
     ) {
         self.downloadRepo = downloadRepo
         self.freeSpace = freeSpace
+        self.userAgent = userAgent
         let httpEngine = HTTPEngine(
             store: downloadRepo, userAgent: userAgent, connections: httpConnections,
             perHostConnections: perHostConnections, credentials: httpCredentials
@@ -222,6 +224,28 @@ public actor DownloadManager {
         }
         guard let url = URL(string: link) else { throw TorrentError.rejected("Not a torrent link") }
         return try await TorrentOffer.read(from: url, userAgent: userAgent, headers: headers, backend: torrentEngine.backend)
+    }
+
+    /// A torrent from a feed, with every file of it; nil when it is already
+    /// in the queue or was downloaded. A magnet link starts at once and
+    /// reads its metadata from its peers in the queue.
+    public func startFeedTorrent(_ link: String, title: String, outputDir: String) async throws -> Int64? {
+        let request = { (url: String) in
+            StartDownloadRequest(url: url, title: title, formatSelector: "", outputDir: outputDir, outputFormat: "")
+        }
+        if link.lowercased().hasPrefix("magnet:") {
+            guard let hash = torrentEngine.backend.infoHash(ofMagnet: link) else {
+                throw TorrentError.rejected("Not a torrent link")
+            }
+            // Its info-hash is saved only once its metadata arrives, so the
+            // same link still waiting for its peers is found by the link.
+            if try downloadRepo.duplicate(ofTorrent: hash) != nil || downloadRepo.duplicate(of: link) != nil { return nil }
+            return try await start(request(link), kind: .torrent)
+        }
+        guard let url = URL(string: link) else { throw TorrentError.rejected("Not a torrent link") }
+        let offer = try await TorrentOffer.read(from: url, userAgent: userAgent, headers: [:], backend: torrentEngine.backend)
+        if try downloadRepo.duplicate(ofTorrent: offer.info.infoHash) != nil { return nil }
+        return try await start(request(offer.magnet), kind: .torrent, torrentMetadata: offer.metadata)
     }
 
     /// A torrent in the session, running or seeding; nil otherwise.

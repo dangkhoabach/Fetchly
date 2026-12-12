@@ -21,7 +21,9 @@ also watch a channel or playlist and fetch new uploads as they appear.
 - **Library**: completed downloads with Play and Reveal in Finder, failed ones with Retry, and
   every link you have fetched, searchable and ready to fetch again.
 - **Watch**: a channel or playlist is checked on a schedule and new uploads are downloaded
-  automatically.
+  automatically. An RSS or Atom feed that lists torrents works the same way: torrents that
+  appear in it after you add it download by themselves, filtered by words their titles must or
+  must not have.
 - **Torrents**: magnet links and .torrent files, with the files to fetch, their priority and an
   in-order mode so a video can play before it is done. The inspector shows the pieces, peers and
   trackers, which can be edited. Finished torrents seed until a ratio or a time limit, 1.0 or an
@@ -66,8 +68,8 @@ and updates, and moves itself from `MediaCatch.app` to `Fetchly.app` the first t
 ## How it works
 
 - **`FetchlyCore`** (Swift package: Foundation and GRDB): the download engine that runs
-  yt-dlp and ffmpeg as child processes and parses their progress, the queue, the library and
-  the channel watcher, SQLite storage. It is tested headless.
+  yt-dlp and ffmpeg as child processes and parses their progress, the queue, the library,
+  the channel and torrent feed watchers, SQLite storage. It is tested headless.
 - **`FetchlyApp`** (SwiftUI and AppKit): the windows, the menu bar, notifications and
   Sparkle.
 - **The torrent engine**: [libtorrent](https://libtorrent.org/) 2.1 behind a small C wrapper,

@@ -14,6 +14,7 @@ enum AppServices {
     static let downloadRepo = DownloadRepository(dbQueue: AppDatabase.shared.dbQueue)
     static let urlHistoryRepo = UrlHistoryRepository(dbQueue: AppDatabase.shared.dbQueue)
     static let watchedChannelRepo = WatchedChannelRepository(dbQueue: AppDatabase.shared.dbQueue)
+    static let torrentFeedRepo = TorrentFeedRepository(dbQueue: AppDatabase.shared.dbQueue)
     static let organizationRepo = OrganizationRepository(dbQueue: AppDatabase.shared.dbQueue)
 
     static let downloadManager = DownloadManager(
@@ -65,6 +66,10 @@ enum AppServices {
 
     static let channelWatcher = ChannelWatcher(
         playlistDumper: ytdlpClient, channelRepo: watchedChannelRepo, downloadStarter: downloadManager
+    )
+
+    static let torrentFeedWatcher = TorrentFeedWatcher(
+        fetcher: FeedFetcher(userAgent: userAgent), feedRepo: torrentFeedRepo, starter: downloadManager
     )
 
     /// Prefers a copy previously fetched by `YtdlpUpdater` into

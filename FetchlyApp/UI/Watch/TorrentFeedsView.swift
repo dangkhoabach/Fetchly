@@ -1,0 +1,169 @@
+import FetchlyCore
+import SwiftUI
+
+/// RSS and Atom feeds whose new torrents download by themselves.
+struct TorrentFeedsView: View {
+    @State private var viewModel = TorrentFeedsViewModel()
+    @State private var editing: TorrentFeed?
+    @State private var pendingRemove: TorrentFeed?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                TextField(t("feeds.urlPlaceholder"), text: $viewModel.url)
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.large)
+                    .onSubmit { Task { await viewModel.add() } }
+                Button {
+                    Task { await viewModel.add() }
+                } label: {
+                    if viewModel.adding {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(t("watch.add"))
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(viewModel.adding || viewModel.url.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding()
+
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage).foregroundStyle(.red).font(.callout).padding(.horizontal)
+            }
+
+            if viewModel.feeds.isEmpty {
+                Text(t("feeds.empty"))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(viewModel.feeds) { feed in
+                    row(feed)
+                }
+                .listStyle(.inset)
+            }
+        }
+        .task { viewModel.refresh() }
+        .sheet(item: $editing) { feed in
+            TorrentFeedEditor(feed: feed) { viewModel.save($0) }
+        }
+        .confirmationDialog(
+            t("feeds.removeConfirmTitle"),
+            isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } })
+        ) {
+            Button(t("watch.remove"), role: .destructive) {
+                if let id = pendingRemove?.id { viewModel.remove(id) }
+                pendingRemove = nil
+            }
+        }
+    }
+
+    private func row(_ feed: TorrentFeed) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(feed.title).font(.callout).lineLimit(1)
+                Text(verbatim: feed.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                if let error = feed.lastError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange).lineLimit(2)
+                } else {
+                    Text(
+                        feed.lastCheckedAt.map {
+                            t("watch.lastChecked", ["time": $0.formatted(date: .abbreviated, time: .shortened)])
+                        } ?? t("watch.neverChecked")
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                if let words = wordsSummary(feed) {
+                    Text(words).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+            if let id = feed.id, viewModel.checking.contains(id) {
+                ProgressView().controlSize(.small)
+            } else {
+                Button { Task { await viewModel.checkNow(feed.id ?? -1) } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.plain)
+                    .help(t("feeds.checkNow"))
+                    .accessibilityLabel(t("feeds.checkNow"))
+            }
+            Button { editing = feed } label: { Image(systemName: "slider.horizontal.3") }
+                .buttonStyle(.plain)
+                .help(t("feeds.edit"))
+                .accessibilityLabel(t("feeds.edit"))
+            Toggle("", isOn: Binding(
+                get: { feed.enabled },
+                set: { viewModel.toggle(feed.id ?? -1, enabled: $0) }
+            ))
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .accessibilityLabel(t("watch.enabledToggle"))
+            Button { pendingRemove = feed } label: { Image(systemName: "trash") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t("watch.remove"))
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func wordsSummary(_ feed: TorrentFeed) -> String? {
+        var parts: [String] = []
+        if !feed.mustContain.isEmpty { parts.append(t("feeds.summaryContains", ["words": feed.mustContain])) }
+        if !feed.mustNotContain.isEmpty { parts.append(t("feeds.summaryExcludes", ["words": feed.mustNotContain])) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// A feed's name, words, interval and folder.
+private struct TorrentFeedEditor: View {
+    @State var feed: TorrentFeed
+    let onSave: (TorrentFeed) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private static let intervals = [15, 30, 60, 180, 360, 1440]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(t("feeds.edit")).font(.headline)
+            Form {
+                TextField(t("feeds.name"), text: $feed.title)
+                TextField(t("feeds.mustContain"), text: $feed.mustContain, prompt: Text(t("feeds.wordsPrompt")))
+                TextField(t("feeds.mustNotContain"), text: $feed.mustNotContain, prompt: Text(t("feeds.wordsPrompt")))
+                Picker(t("feeds.interval"), selection: $feed.intervalMinutes) {
+                    ForEach(Self.intervals, id: \.self) { minutes in
+                        Text(intervalLabel(minutes)).tag(minutes)
+                    }
+                }
+                LabeledContent(t("settings.torrents.folder")) {
+                    HStack {
+                        Text(verbatim: feed.outputDir).lineLimit(1).truncationMode(.middle)
+                        Button(t("feeds.chooseFolder")) {
+                            if let picked = OutputDirWarningView.pickOutputDir(current: feed.outputDir) { feed.outputDir = picked }
+                        }
+                    }
+                }
+            }
+            Text(t("feeds.wordsHelp")).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button(t("settings.cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(t("settings.save")) {
+                    feed.title = feed.title.trimmingCharacters(in: .whitespaces)
+                    if feed.title.isEmpty { feed.title = feed.url }
+                    onSave(feed)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
+    private func intervalLabel(_ minutes: Int) -> String {
+        minutes < 60 ? t("feeds.everyMinutes", ["count": "\(minutes)"]) : t("feeds.everyHours", ["count": "\(minutes / 60)"])
+    }
+}
