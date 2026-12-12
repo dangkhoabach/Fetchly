@@ -1,5 +1,7 @@
 :root { color-scheme: light dark; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 body { margin: 0; }
+/* Classes below set display, which would otherwise show an element marked hidden. */
+[hidden] { display: none !important; }
 .popup { width: 320px; padding: 10px 12px; }
 .page { max-width: 900px; margin: 24px auto; padding: 0 16px; }
 .options { padding: 12px; min-width: 360px; }
