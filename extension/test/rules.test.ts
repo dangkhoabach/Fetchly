@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  baseName, defaultSettings, filterLinks, isYouTube, mediaHit, shouldCapture, type Context, type DownloadFacts,
+  baseName, defaultSettings, filterLinks, isYouTube, kindOf, mediaHit, shouldCapture, type Context, type DownloadFacts,
 } from "../src/rules.ts";
 
 const context = (overrides: Partial<Context> = {}): Context => ({ optionClick: false, postedUrls: new Set(), ...overrides });
@@ -62,4 +62,12 @@ test("media in pages", () => {
   assert.equal(isYouTube("https://www.youtube.com/watch?v=x"), true);
   assert.equal(isYouTube("https://youtu.be/x"), true);
   assert.equal(isYouTube("https://notyoutube.com/"), false);
+});
+
+test("kinds of files by name", () => {
+  assert.equal(kindOf("Sintel.2010.1080p.mkv"), "video");
+  assert.equal(kindOf("debian-13.8.0-amd64-netinst.ISO"), "archive");
+  assert.equal(kindOf("https://example.com/a/report.pdf?x=1"), "document");
+  assert.equal(kindOf("Big Buck Bunny"), undefined);
+  assert.equal(kindOf("notes.unknown"), undefined);
 });

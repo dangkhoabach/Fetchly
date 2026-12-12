@@ -6,8 +6,13 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="page">
-  <h1 data-i18n="linksTitle"></h1>
-  <p id="page" class="muted"></p>
+  <header>
+    <img src="icons/48.png" alt="">
+    <div>
+      <h1 data-i18n="linksTitle"></h1>
+      <p id="page" class="muted"></p>
+    </div>
+  </header>
   <div class="filters">
     <select id="kind">
       <option value="all" data-i18n="kindAll"></option>
@@ -19,11 +24,13 @@
       <option value="program" data-i18n="kindProgram"></option>
     </select>
     <input id="pattern" type="search" data-i18n-title="patternHint">
-    <label class="row"><input type="checkbox" id="all" checked> <span data-i18n="selectAll"></span></label>
+    <label class="switch-row"><span data-i18n="selectAll"></span><input type="checkbox" role="switch" id="all" checked></label>
   </div>
   <ul id="links" class="links"></ul>
-  <p id="error" class="error" hidden></p>
-  <button id="send" class="primary"></button>
+  <div class="send-bar">
+    <p id="error" class="error" hidden></p>
+    <button id="send" class="primary"></button>
+  </div>
   <script type="module" src="links.js"></script>
 </body>
 </html>

@@ -118,6 +118,12 @@ const kinds: Record<Exclude<LinkKind, "all">, string[]> = {
   program: ["pkg", "exe", "msi", "apk", "deb", "rpm", "appimage"],
 };
 
+/** The kind of a file by the extension in its name, if it is one of the kinds above. */
+export function kindOf(name: string): Exclude<LinkKind, "all"> | undefined {
+  const type = extensionOf(baseName(name));
+  return (Object.keys(kinds) as Exclude<LinkKind, "all">[]).find((kind) => kinds[kind].includes(type));
+}
+
 export interface PageLink {
   url: string;
   text: string;

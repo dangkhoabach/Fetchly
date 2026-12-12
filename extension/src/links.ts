@@ -1,8 +1,9 @@
 // The links of a page, to pick from and send to Fetchly's batch box.
 
+import { fileIcon, icon } from "./icons.ts";
 import { localize, t } from "./i18n.ts";
 import { send } from "./native.ts";
-import { filterLinks, type LinkKind, type PageLink } from "./rules.ts";
+import { baseName, filterLinks, type LinkKind, type PageLink } from "./rules.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 localize();
@@ -31,9 +32,21 @@ function render(): void {
         else unticked.add(link.url);
         count();
       });
+      const kind = document.createElement("span");
+      kind.className = "kind";
+      kind.append(icon(fileIcon(link.url)));
+      const name = baseName(link.url) || link.url;
       const text = document.createElement("span");
-      text.textContent = link.text && link.text !== link.url ? `${link.text} — ${link.url}` : link.url;
-      label.append(box, text);
+      text.className = "text";
+      const title = document.createElement("span");
+      title.className = "title";
+      title.textContent = link.text && link.text !== link.url && link.text !== name ? `${name} · ${link.text}` : name;
+      const url = document.createElement("span");
+      url.className = "url";
+      url.textContent = link.url;
+      url.title = link.url;
+      text.append(title, url);
+      label.append(box, kind, text);
       row.append(label);
       return row;
     }),

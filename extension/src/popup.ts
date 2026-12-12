@@ -2,6 +2,7 @@
 // downloads, the media of the page (Firefox build) and the latest downloads.
 
 import { flavor } from "./flavor.ts";
+import { fileIcon, icon } from "./icons.ts";
 import { localize, t } from "./i18n.ts";
 import { HOST, send, type Item, type Reply } from "./native.ts";
 import { defaultSettings, hostOf, isExcluded, isWebLink, type MediaHit, type Settings } from "./rules.ts";
@@ -56,6 +57,8 @@ function connect(): void {
 function showApp(reply: Reply): void {
   const missing = !reply.ok;
   $("app-missing").hidden = !missing;
+  $("status").hidden = !reply.ok;
+  $("status").classList.toggle("on", reply.ok);
   $("status").textContent = reply.ok ? t("connected", reply.version ?? "") : "";
   $("open-app").hidden = reply.error !== "notRunning";
   $("get-app").hidden = reply.error === "notRunning";
@@ -79,30 +82,55 @@ async function showRecent(): Promise<void> {
 
 function recentRow(item: Item): HTMLLIElement {
   const row = document.createElement("li");
+  row.className = "download";
+  const kind = document.createElement("span");
+  kind.className = "kind";
+  kind.append(icon(fileIcon(item.title)));
+
+  const text = document.createElement("div");
+  text.className = "text";
   const title = document.createElement("div");
   title.className = "title";
   title.textContent = item.title;
-  const bar = document.createElement("progress");
-  bar.max = 100;
-  if (item.percent !== undefined) bar.value = item.percent;
-  const line = document.createElement("div");
-  line.className = "line muted";
+  title.title = item.title;
+  text.append(title);
+  const done = item.status === "completed";
+  const failed = item.status === "error";
+  if (!done && !failed && item.status !== "canceled") {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const fill = document.createElement("span");
+    const percent = Math.min(100, Math.max(0, item.percent ?? 0));
+    fill.style.width = `${percent}%`;
+    // The gradient spans the whole track, not just the filled part.
+    if (percent > 0) fill.style.backgroundSize = `${10000 / percent}% 100%`;
+    bar.append(fill);
+    text.append(bar);
+  }
+  const meta = document.createElement("div");
+  meta.className = done ? "meta done" : failed ? "meta failed" : "meta";
+  if (done) meta.append(icon("check"));
+  if (failed) meta.append(icon("alert"));
   const state = document.createElement("span");
-  const percent = item.percent !== undefined && item.status !== "completed" ? ` ${Math.floor(item.percent)}%` : "";
+  const percent = item.percent !== undefined && !done ? ` ${Math.floor(item.percent)}%` : "";
   state.textContent = t(`status_${item.status}`) + percent + (item.speed ? ` · ${item.speed}` : "");
-  line.append(state);
+  meta.append(state);
+  text.append(meta);
+  row.append(kind, text);
+
   const action = ["downloading", "queued"].includes(item.status) ? "pause" : item.status === "paused" ? "resume" : undefined;
   if (action) {
     const button = document.createElement("button");
-    button.className = "small";
-    button.textContent = t(action);
+    button.className = "round";
+    button.title = t(action);
+    button.setAttribute("aria-label", t(action));
+    button.append(icon(action, action === "resume" ? "icon filled" : "icon"));
     button.addEventListener("click", async () => {
       await ask({ type: action, id: item.id });
       await showRecent();
     });
-    line.append(button);
+    row.append(button);
   }
-  row.append(title, bar, line);
   return row;
 }
 
@@ -162,6 +190,7 @@ async function showMedia(): Promise<void> {
   $("media-list").replaceChildren(
     ...hits.map((hit) => {
       const row = document.createElement("li");
+      row.className = "media-row";
       const name = document.createElement("span");
       name.className = "title";
       name.textContent = `${hit.stream ? t("stream") : hit.mime} · ${new URL(hit.url).pathname.split("/").pop()}`;

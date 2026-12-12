@@ -5,11 +5,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="options">
-  <label class="row"><input type="checkbox" id="capture"> <span data-i18n="captureAll"></span></label>
+  <label class="switch-row"><span data-i18n="captureAll"></span><input type="checkbox" role="switch" id="capture"></label>
   <label class="field"><span data-i18n="minSize"></span> <input type="number" id="minSizeMB" min="0" step="1"> MB</label>
   <label class="field column"><span data-i18n="types"></span><textarea id="types" rows="3"></textarea></label>
   <label class="field column"><span data-i18n="excludedHosts"></span><textarea id="excludedHosts" rows="4"></textarea></label>
-  <p class="muted" data-i18n="optionHint"></p>
+  <p class="hint" data-i18n="optionHint"></p>
   <script type="module" src="options.js"></script>
 </body>
 </html>
