@@ -3,6 +3,29 @@
 A browser extension that hands downloads and links to the Fetchly app on the same Mac. One
 source builds two versions: one for Chrome, Edge, Brave, Vivaldi and Arc, and one for Firefox.
 
+## Install
+
+It needs Fetchly 3.0 or later on the same Mac. The extension is not in the browser stores yet;
+until it is, it is installed from a file attached to each GitHub release.
+
+**Chrome, Edge, Brave, Vivaldi and Arc**
+
+1. Download [Fetchly-Extension-Chromium.zip](https://github.com/dangkhoabach/Fetchly/releases/latest/download/Fetchly-Extension-Chromium.zip)
+   and open it. Move the *Fetchly Extension* folder it gives to a place where it can stay, such
+   as Documents: the browser loads the extension from that folder every time it starts.
+2. Open the browser's extensions page (`chrome://extensions`, `edge://extensions`,
+   `brave://extensions`, `vivaldi://extensions` or `arc://extensions`) and turn on
+   **Developer mode**.
+3. Choose **Load unpacked** and pick the *Fetchly Extension* folder.
+4. Open Fetchly once, then click the extension's icon: it says *Connected* with Fetchly's
+   version. Choose **Allow on All Sites** so it can take downloads.
+
+To update it, replace the folder with the one from a newer release and press the reload button
+on the extension's card.
+
+**Firefox**: the Firefox version is waiting for Mozilla to sign it, which Firefox needs before it
+keeps an extension installed.
+
 ## What it does
 
 - **Takes downloads**: when a download starts, the extension pauses it briefly and offers it to

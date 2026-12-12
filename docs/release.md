@@ -144,6 +144,12 @@ a rebuild, and check that the SHA-256 GitHub shows for each asset matches. Older
 no GitHub release. Sparkle keeps reading the appcast on `updates.dangkhoabach.vn`; the
 GitHub release is for people who find the app through the repository.
 
+Attach the browser extension too. `scripts/package-extension.sh` builds it from a clean
+install (tests and type check first) and writes `release-output/extension/Fetchly-Extension-Chromium.zip`;
+upload it under exactly that name, since `extension/README.md` and the website link to
+`releases/latest/download/Fetchly-Extension-Chromium.zip`, and add its SHA-256 to the notes. The
+same source always gives the same zip, so a release without extension changes gets an identical file.
+
 ## Sidecar binaries (yt-dlp, ffmpeg, Deno)
 
 The "Bundle yt-dlp/ffmpeg sidecar binaries" build phase on the app target
