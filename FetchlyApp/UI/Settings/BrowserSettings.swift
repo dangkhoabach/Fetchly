@@ -7,8 +7,8 @@ struct BrowsersSection: View {
     @State private var enabled = AppSettings.browserIntegration()
     @State private var seen = BrowserBridge.lastSeen()
 
-    /// Until the stores list the extension, its folder in the source code.
-    private static let extensionPage = URL(string: "https://github.com/dangkhoabach/Fetchly/tree/main/extension")!
+    /// The extension's section on the app's page: its download and install steps.
+    private static let extensionPage = URL(string: "https://apps.dangkhoabach.vn/fetchly#extension")!
 
     var body: some View {
         Section {
