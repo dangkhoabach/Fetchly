@@ -53,7 +53,9 @@ a channel, a playlist or a torrent feed and fetch new items as they appear.
   address; files downloaded before are skipped.
 - **Browser extension** for Chrome, Edge, Brave, Vivaldi and Arc (Firefox soon): downloads that start
   in the browser go to Fetchly with the page's sign-in, and the right-click menu sends a link,
-  the links of a page or the page's video. See [how to install it](extension/README.md#install).
+  the links of a page or the page's video. Edge installs it from
+  [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ckcdgolpmgmjinbhijdailkaafnaflom);
+  for the other browsers see [how to install it](extension/README.md#install).
 - yt-dlp updates itself in the background, independently of the app's own releases. The
   update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
 - Spotlight finds finished downloads by their title, the site they came from or the file's

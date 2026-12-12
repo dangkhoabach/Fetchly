@@ -5,17 +5,21 @@ source builds two versions: one for Chrome, Edge, Brave, Vivaldi and Arc, and on
 
 ## Install
 
-It needs Fetchly 3.0 or later on the same Mac. The extension is not in the browser stores yet;
-until it is, it is installed from a file attached to each GitHub release.
+It needs Fetchly 3.0.1 or later on the same Mac.
 
-**Chrome, Edge, Brave, Vivaldi and Arc**
+**Microsoft Edge**: install it from
+[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ckcdgolpmgmjinbhijdailkaafnaflom),
+which keeps it up to date. Then open Fetchly once, click the extension's icon and choose
+**Allow on All Sites**. If you loaded the zip in Edge before, remove that copy: both would take
+the same downloads.
+
+**Chrome, Brave, Vivaldi and Arc** use a file attached to each GitHub release:
 
 1. Download [Fetchly-Extension-Chromium.zip](https://github.com/dangkhoabach/Fetchly/releases/latest/download/Fetchly-Extension-Chromium.zip)
    and open it. Move the *Fetchly Extension* folder it gives to a place where it can stay, such
    as Documents: the browser loads the extension from that folder every time it starts.
-2. Open the browser's extensions page (`chrome://extensions`, `edge://extensions`,
-   `brave://extensions`, `vivaldi://extensions` or `arc://extensions`) and turn on
-   **Developer mode**.
+2. Open the browser's extensions page (`chrome://extensions`, `brave://extensions`,
+   `vivaldi://extensions` or `arc://extensions`) and turn on **Developer mode**.
 3. Choose **Load unpacked** and pick the *Fetchly Extension* folder.
 4. Open Fetchly once, then click the extension's icon: it says *Connected* with Fetchly's
    version. Choose **Allow on All Sites** so it can take downloads.
