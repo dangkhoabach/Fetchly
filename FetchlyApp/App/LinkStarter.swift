@@ -42,12 +42,15 @@ enum LinkStarter {
         ))
     }
 
+    /// The file, with its mirrors and hash from a Metalink; `outputDir`
+    /// nil puts it in its category's folder.
     @MainActor
-    static func fileRequest(_ url: String, _ link: FileLinkInfo) -> StartDownloadRequest {
+    static func fileRequest(_ link: FileLinkInfo, outputDir: String? = nil) -> StartDownloadRequest {
         StartDownloadRequest(
-            url: url, title: link.fileName, formatSelector: "",
-            outputDir: outputDir(fileName: link.fileName, url: url, contentType: link.contentType),
-            outputFormat: ""
+            url: link.url, title: link.fileName, formatSelector: "",
+            outputDir: outputDir ?? Self.outputDir(fileName: link.fileName, url: link.url, contentType: link.contentType),
+            outputFormat: "", fileName: link.fileName, checksum: link.checksum,
+            mirrors: link.mirrors.isEmpty ? nil : link.mirrors
         )
     }
 

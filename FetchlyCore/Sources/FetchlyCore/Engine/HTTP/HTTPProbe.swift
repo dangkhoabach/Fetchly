@@ -14,6 +14,8 @@ struct ProbeResult: Sendable, Equatable {
     var lastModified: String?
     var contentType: String?
     var contentDisposition: String?
+    /// The whole file's hash when the server sends one.
+    var digest: Checksum?
 
     static func from(_ response: HTTPURLResponse, requestedURL: URL) -> ProbeResult {
         let headers = { (name: String) in response.value(forHTTPHeaderField: name) }
@@ -24,8 +26,19 @@ struct ProbeResult: Sendable, Equatable {
         return ProbeResult(
             finalURL: response.url ?? requestedURL, status: response.statusCode, total: total,
             acceptsRanges: ranged && total != nil, etag: headers("ETag"), lastModified: headers("Last-Modified"),
-            contentType: headers("Content-Type"), contentDisposition: headers("Content-Disposition")
+            contentType: headers("Content-Type"), contentDisposition: headers("Content-Disposition"),
+            digest: digest(headers, status: response.statusCode)
         )
+    }
+
+    /// A hash of the bytes as they arrive: none for a compressed reply.
+    /// `Repr-Digest` is the whole file's even in a partial reply; the older
+    /// `Digest` is trusted only in a full one, as some servers hash the part.
+    private static func digest(_ headers: (String) -> String?, status: Int) -> Checksum? {
+        let encoding = headers("Content-Encoding")?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        guard encoding.isEmpty || encoding == "identity" else { return nil }
+        return Checksum.fromDigestHeader(headers("Repr-Digest"))
+            ?? (status == 200 ? Checksum.fromDigestHeader(headers("Digest")) : nil)
     }
 }
 

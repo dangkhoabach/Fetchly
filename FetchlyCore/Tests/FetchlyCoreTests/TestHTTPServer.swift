@@ -37,6 +37,10 @@ final class TestHTTPServer: @unchecked Sendable {
         var silent = false
         /// These paths answer 403, like a signed link that expired.
         var forbiddenPaths: Set<String> = []
+        /// Sent with every reply of the file, such as `Repr-Digest`.
+        var extraHeaders: [String: String] = [:]
+        /// Other paths answering 200 with this text, such as "/file.sha256".
+        var texts: [String: String] = [:]
     }
 
     struct Recorded: Sendable {
@@ -148,10 +152,12 @@ final class TestHTTPServer: @unchecked Sendable {
         let isProbe = headers["range"] == "bytes=0-0"
         let (behavior, index, rangedIndex, tooMany): (Behavior, Int, Int, Bool) = lock.withLock {
             recorded.append(Recorded(path: path, headers: headers))
-            let index = replies
-            replies += 1
-            let rangedIndex = isProbe ? -1 : rangedReplies
-            if !isProbe { rangedReplies += 1 }
+            // Text files aside, so the file's replies keep their numbers.
+            let isText = behavior.texts[path] != nil
+            let index = isText ? -1 : replies
+            if !isText { replies += 1 }
+            let rangedIndex = isProbe || isText ? -1 : rangedReplies
+            if !isProbe, !isText { rangedReplies += 1 }
             active += 1
             peak = max(peak, active)
             let tooMany = behavior.maxConcurrent.map { active > $0 } ?? false
@@ -168,6 +174,11 @@ final class TestHTTPServer: @unchecked Sendable {
         if behavior.silent { return }
         if behavior.forbiddenPaths.contains(path) {
             send(status: "403 Forbidden", headers: ["Content-Length": "0"], body: Data(), on: connection)
+            return
+        }
+        if let text = behavior.texts[path] {
+            let data = Data(text.utf8)
+            send(status: "200 OK", headers: ["Content-Type": "text/plain", "Content-Length": "\(data.count)"], body: data, on: connection)
             return
         }
         if path == "/redirect", behavior.redirect {
@@ -193,6 +204,7 @@ final class TestHTTPServer: @unchecked Sendable {
         if let lastModified = behavior.lastModified { common["Last-Modified"] = lastModified }
         if let disposition = behavior.contentDisposition { common["Content-Disposition"] = disposition }
         common["Content-Type"] = behavior.contentType
+        common.merge(behavior.extraHeaders) { _, new in new }
 
         var range: ClosedRange<Int>?
         if behavior.supportsRanges, let spec = headers["range"], spec.hasPrefix("bytes=") {

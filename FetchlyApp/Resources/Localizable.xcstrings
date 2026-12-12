@@ -8924,6 +8924,91 @@
           }
         }
       }
+    },
+    "activity.checksumFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checksum found"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tìm thấy mã kiểm tra"
+          }
+        }
+      }
+    },
+    "activity.mirrorSwitched": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switched to a mirror"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chuyển sang máy chủ khác"
+          }
+        }
+      }
+    },
+    "home.fileMirrors": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mirrors"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Máy chủ dự phòng"
+          }
+        }
+      }
+    },
+    "home.fileMirrorsCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count}, used if this address fails"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count}, dùng khi địa chỉ này lỗi"
+          }
+        }
+      }
+    },
+    "home.fileMetalinkMore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other files in this Metalink: {count}. They download to the same folder."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File khác trong Metalink này: {count}. Chúng được tải vào cùng thư mục."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

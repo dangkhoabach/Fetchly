@@ -43,6 +43,9 @@ public protocol HTTPStateStore: Sendable {
     func hostRules() throws -> [HostRule]
     /// A line in the row's log.
     func appendLog(id: Int64, _ kind: ActivityEntry.Kind, detail: String?, at date: Date) throws
+    /// Changes the request the row starts with from now on: a checksum found
+    /// on the server, another address after one failed.
+    func updateRequest(id: Int64, _ change: (inout StartDownloadRequest) -> Void) throws
 }
 
 extension HTTPStateStore {

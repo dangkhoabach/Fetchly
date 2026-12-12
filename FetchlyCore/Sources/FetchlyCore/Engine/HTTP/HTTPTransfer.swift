@@ -152,6 +152,8 @@ final class HTTPTransfer: @unchecked Sendable {
     private var lastProgress: DownloadProgress?
     private var growth: (at: TimeInterval, written: Int64, speed: Double?)?
     private var growthStopped = false
+    /// What the file is checked against when the request has no checksum.
+    private var foundChecksum: String?
 
     init(
         id: Int64, target: Target, settings: Settings, store: any HTTPStateStore,
@@ -281,6 +283,9 @@ final class HTTPTransfer: @unchecked Sendable {
             partURL = file.appendingPathExtension(PartFile.fileExtension)
         }
         try? store.setPartPath(id: id, part: target.part, path: partURL.path)
+        if target.checksum == nil, target.ownsRow {
+            await findChecksum(probe: probe, fileName: PartFile.finalName(of: partURL))
+        }
         let ranged = probe.acceptsRanges && (probe.total ?? 0) > 0
         let file = try PartFile.open(at: partURL, size: probe.total)
 
@@ -336,6 +341,26 @@ final class HTTPTransfer: @unchecked Sendable {
             return
         }
         launch()
+    }
+
+    /// The server's own hash of the file, from its reply or from a
+    /// `.sha256` file beside it. Kept in the request, so a download that
+    /// continues after a quit is checked too.
+    private func findChecksum(probe: ProbeResult, fileName: String) async {
+        let found: (checksum: Checksum, source: String)?
+        if let digest = probe.digest {
+            found = (digest, "server reply")
+        } else if let sidecar = await ChecksumSidecar.find(
+            next: url, fileName: fileName, headers: target.headers, userAgent: settings.userAgent
+        ) {
+            found = (sidecar, url.lastPathComponent + ".sha256")
+        } else {
+            found = nil
+        }
+        guard let found else { return }
+        lock.withLock { foundChecksum = found.checksum.text }
+        try? store.updateRequest(id: id) { $0.checksum = found.checksum.text }
+        try? store.appendLog(id: id, .checksumFound, detail: "\(found.checksum.algorithm.rawValue.uppercased()) from \(found.source)")
     }
 
     /// `<name>.fetchlydownload` under a name neither a finished file nor
@@ -859,6 +884,8 @@ final class HTTPTransfer: @unchecked Sendable {
         done.file.close()
         let destination: URL
         let size: Int64
+        var target = self.target
+        if target.checksum == nil { target.checksum = lock.withLock { foundChecksum } }
         switch Self.place(done.file.url, expected: done.total, target: target, source: url) {
         case .placed(let placed, let placedSize):
             (destination, size) = (placed, placedSize)

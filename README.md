@@ -30,6 +30,10 @@ also watch a channel or playlist and fetch new uploads as they appear.
   hour by default. Torrents can be held to one network interface, such as a VPN's, and wait
   when it is down. Fetchly opens magnet links and .torrent files only after you choose it as
   their app in Settings.
+- **Mirrors and checksums**: a Metalink (`.meta4` or `.metalink`) adds its files with their
+  mirrors and hashes; when an address fails, the next mirror goes on from the bytes already
+  downloaded. Without a hash of your own, the server's `Repr-Digest` or a `.sha256` file next
+  to the download is used, and a file that doesn't match is not kept.
 - **FTP and FTPS**: `ftp://` and `ftps://` links download like any file, with pause and resume,
   the speed limits and the same sign-in as web servers (a user name and password in the link,
   else the server's anonymous sign-in, else Fetchly asks).

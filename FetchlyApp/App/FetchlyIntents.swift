@@ -30,7 +30,11 @@ struct DownloadLinkIntent: AppIntent {
             cookiesBrowser: AppSettings.cookiesBrowser(), cookiesFile: AppSettings.cookiesFile()
         ) {
         case .file(let file):
-            (request, kind) = (LinkStarter.fileRequest(url, file), .http)
+            (request, kind) = (LinkStarter.fileRequest(file), .http)
+            // The other files of a Metalink go with it.
+            for other in file.otherFiles {
+                try await AppServices.downloadManager.start(LinkStarter.fileRequest(other), kind: .http)
+            }
         case .media(let info):
             (request, kind) = (try LinkStarter.mediaRequest(url, info, audioOnly: false), .media)
         case .torrent:

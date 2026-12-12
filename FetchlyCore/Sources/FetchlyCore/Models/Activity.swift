@@ -14,6 +14,11 @@ public struct ActivityEntry: Sendable, Equatable, Identifiable {
         case linkRenewed
         /// yt-dlp downloads it itself; the detail says why.
         case fellBack
+        /// A hash to check the file against was found; the detail says where.
+        case checksumFound
+        /// The address failed and the next mirror takes over; the detail
+        /// names it.
+        case mirrorSwitched
         case completed
         case failed
         case canceled

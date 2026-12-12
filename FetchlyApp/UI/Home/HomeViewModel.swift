@@ -229,7 +229,7 @@ final class HomeViewModel {
         fileOutputDir = organization.outputDir(
             for: organization.rules.classify(fileName: link.fileName, url: link.url, contentType: link.contentType)
         )
-        fileChecksum = ""
+        fileChecksum = link.checksum ?? ""
         try? urlHistoryRepo.upsert(url: link.url, title: link.fileName)
     }
 
@@ -307,8 +307,13 @@ final class HomeViewModel {
         let request = StartDownloadRequest(
             url: link.url, title: name.isEmpty ? link.fileName : name, formatSelector: "",
             outputDir: fileOutputDir.isEmpty ? AppSettings.ensureOutputDir() : fileOutputDir, outputFormat: "",
-            fileName: name.isEmpty ? nil : name, referrer: referrer, checksum: checksumText.isEmpty ? nil : checksumText
+            fileName: name.isEmpty ? nil : name, referrer: referrer, checksum: checksumText.isEmpty ? nil : checksumText,
+            mirrors: link.mirrors.isEmpty ? nil : link.mirrors
         )
+        // The other files of a Metalink go to the same folder.
+        for other in link.otherFiles {
+            _ = try? await downloadManager.start(LinkStarter.fileRequest(other, outputDir: request.outputDir), kind: .http)
+        }
         await startChecked(request, kind: .http)
     }
 
@@ -538,7 +543,9 @@ final class HomeViewModel {
                         )
                         batchItems[index].message = offer.info.name
                     case .file(let link):
-                        try await downloadManager.start(LinkStarter.fileRequest(itemUrl, link), kind: .http)
+                        for file in [link] + link.otherFiles {
+                            try await downloadManager.start(LinkStarter.fileRequest(file), kind: .http)
+                        }
                         batchItems[index].message = link.fileName
                     case .media(let info):
                         try? urlHistoryRepo.upsert(url: itemUrl, title: info.title)

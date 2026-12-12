@@ -308,6 +308,19 @@ struct HomeView: View {
                         .textFieldStyle(.roundedBorder)
                         .labelsHidden()
                 }
+                if !link.mirrors.isEmpty {
+                    LabeledContent(t("home.fileMirrors")) {
+                        Text(t("home.fileMirrorsCount", ["count": "\(link.mirrors.count)"])).foregroundStyle(.secondary)
+                    }
+                }
+                if !link.otherFiles.isEmpty {
+                    Label(
+                        t("home.fileMetalinkMore", ["count": "\(link.otherFiles.count)"]),
+                        systemImage: "doc.on.doc"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
             }
             .padding(12)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))

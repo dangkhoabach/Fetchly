@@ -100,6 +100,12 @@ public actor HTTPEngine: DownloadEngine {
     }
 
     public func start(_ job: DownloadJob) throws {
+        try run(job, tried: [job.request.url])
+    }
+
+    /// `tried`: the addresses that already failed in this run, so the
+    /// mirrors are each tried once.
+    private func run(_ job: DownloadJob, tried: Set<String>) throws {
         var settings = self.settings
         if let connections = job.request.connections, connections > 0 {
             settings.connections = min(16, connections)
@@ -114,7 +120,12 @@ public actor HTTPEngine: DownloadEngine {
                     written: progress.written, total: progress.total, bytesPerSecond: progress.bytesPerSecond
                 )))
             },
-            onFinish: { outcome in
+            onFinish: { [weak self] outcome in
+                if case .failed(let message, _) = outcome, let self,
+                   let next = ([job.request.url] + (job.request.mirrors ?? [])).first(where: { !tried.contains($0) }) {
+                    Task { await self.switchMirror(job, to: next, tried: tried, after: message) }
+                    return
+                }
                 switch outcome {
                 case .completed(let path): continuation.yield(.completed(id: id, outputPath: path))
                 case .failed(let message, _): continuation.yield(.failed(id: id, message: message))
@@ -123,6 +134,33 @@ public actor HTTPEngine: DownloadEngine {
                 }
             }
         )
+    }
+
+    /// Goes on from the next mirror with the bytes so far: a server's
+    /// validators mean nothing to another server, so they are dropped, and
+    /// the size still has to match. The request keeps the new order, so a
+    /// later resume starts from the mirror that worked.
+    private func switchMirror(_ job: DownloadJob, to next: String, tried: Set<String>, after message: String) {
+        var request = job.request
+        let all = [request.url] + (request.mirrors ?? [])
+        request.url = next
+        request.mirrors = all.filter { $0 != next }
+        try? store.updateRequest(id: job.id) {
+            $0.url = request.url
+            $0.mirrors = request.mirrors
+        }
+        if var state = try? store.loadHTTPState(id: job.id, part: 0) {
+            state.etag = nil
+            state.lastModified = nil
+            try? store.saveHTTPState(id: job.id, part: 0, state, rowProgress: nil)
+        }
+        let host = URL(string: next)?.host ?? next
+        try? store.appendLog(id: job.id, .mirrorSwitched, detail: "\(host) (\(message))")
+        do {
+            try run(DownloadJob(id: job.id, request: request, workDir: job.workDir), tried: tried.union([next]))
+        } catch {
+            eventsContinuation.yield(.failed(id: job.id, message: message))
+        }
     }
 
     /// One format of a media download. Its progress and outcome go to the

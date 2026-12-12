@@ -9,6 +9,12 @@ public struct FileLinkInfo: Sendable, Equatable {
     /// The server answered a range request, so a pause or a lost connection
     /// continues instead of starting over.
     public var canResume: Bool
+    /// Other addresses of the same file, from a Metalink.
+    public var mirrors: [String] = []
+    /// A hash a Metalink lists for the file, as "sha256:<hex>".
+    public var checksum: String?
+    /// The other files of a Metalink that lists several.
+    public var otherFiles: [FileLinkInfo] = []
 }
 
 public enum LinkKind: Sendable, Equatable {
@@ -69,6 +75,10 @@ public enum LinkResolver {
         let split = HTTPAuthentication.split(parsed)
         let requestURL = split.url
         let headers = parsed.host.flatMap { HostRule.matching($0, in: hostRules)?.headers } ?? [:]
+        if Metalink.isMetalink(path: parsed.path, contentType: nil),
+           let files = await metalink(requestURL, headers: headers, userAgent: userAgent) {
+            return .file(files)
+        }
         let probe = await withTaskGroup(of: ProbeResult?.self) { group in
             group.addTask {
                 try? await HTTPProbe.probe(
@@ -84,7 +94,33 @@ public enum LinkResolver {
             return first
         }
         guard let probe else { return .media }
+        if Metalink.isMetalink(path: "", contentType: probe.contentType),
+           let files = await metalink(requestURL, headers: headers, userAgent: userAgent) {
+            return .file(files)
+        }
         return decide(probe, url: url)
+    }
+
+    /// A Metalink's first file, with its mirrors and hash, and the others in
+    /// `otherFiles`; nil when it can't be read.
+    static func metalink(_ url: URL, headers: [String: String], userAgent: String) async -> FileLinkInfo? {
+        var request = URLRequest(url: url, timeoutInterval: 20)
+        HTTPRequestHeaders.apply(headers, userAgent: userAgent, to: &request)
+        let session = URLSession(configuration: HTTPRequestHeaders.sessionConfiguration())
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 8 << 20,
+              let files = try? Metalink.parse(data)
+        else { return nil }
+        let links = files.map { file in
+            FileLinkInfo(
+                url: file.urls[0], fileName: file.name, size: file.size, contentType: nil, canResume: file.size != nil,
+                mirrors: Array(file.urls.dropFirst()), checksum: file.checksum?.text
+            )
+        }
+        var first = links[0]
+        first.otherFiles = Array(links.dropFirst())
+        return first
     }
 
     /// Web pages and stream playlists are for yt-dlp, a .torrent file is a

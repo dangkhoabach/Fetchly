@@ -42,6 +42,9 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
     public var filePriorities: [UInt8]?
     /// Torrents: pieces in order, so a video can play before it is done.
     public var sequential: Bool?
+    /// File downloads: other addresses of the same file, tried in order when
+    /// `url` fails; the bytes already downloaded are kept.
+    public var mirrors: [String]?
 
     public init(
         url: String, title: String, formatSelector: String, outputDir: String, outputFormat: String,
@@ -49,9 +52,10 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
         rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
         cookiesFile: String? = nil, splitChapters: Bool = false,
         fileName: String? = nil, headers: [String: String]? = nil, connections: Int? = nil, referrer: String? = nil,
-        checksum: String? = nil, filePriorities: [UInt8]? = nil, sequential: Bool? = nil
+        checksum: String? = nil, filePriorities: [UInt8]? = nil, sequential: Bool? = nil, mirrors: [String]? = nil
     ) {
         self.checksum = checksum
+        self.mirrors = mirrors
         self.filePriorities = filePriorities
         self.sequential = sequential
         self.fileName = fileName

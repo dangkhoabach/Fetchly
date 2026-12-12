@@ -175,8 +175,9 @@ struct HTTPEngineTests {
         let path = try #require(completedPath(await outcome(of: h)))
         #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(server.body))
         // The probe's socket may still be closing when the real request
-        // opens, so count requests, not sockets.
-        let transfers = server.requests.filter { $0.headers["range"] != "bytes=0-0" }
+        // opens, so count requests, not sockets. The look for a .sha256
+        // file beside it is not a transfer.
+        let transfers = server.requests.filter { $0.headers["range"] != "bytes=0-0" && !$0.path.hasSuffix(".sha256") }
         #expect(transfers.count == 1)
         #expect(transfers.first?.headers["range"] == nil)
     }
