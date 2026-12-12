@@ -11,12 +11,16 @@ on:
       - "FetchlyApp/**"
       - "FetchlyCore/**"
       - "Fetchly.xcodeproj/**"
+      - "scripts/torrent-pins.sh"
+      - "scripts/build-libtorrent.sh"
       - ".github/workflows/native-ci.yml"
   pull_request:
     paths:
       - "FetchlyApp/**"
       - "FetchlyCore/**"
       - "Fetchly.xcodeproj/**"
+      - "scripts/torrent-pins.sh"
+      - "scripts/build-libtorrent.sh"
       - ".github/workflows/native-ci.yml"
 
 jobs:
@@ -36,6 +40,21 @@ jobs:
           echo "Using $LATEST"
           sudo xcode-select -s "$LATEST"
           xcodebuild -version
+
+      # libtorrent, Boost and OpenSSL are built from pinned sources and kept
+      # out of git. The build takes a few minutes, so the result is cached by
+      # the pins, the script and the shim: a change to any of them builds it
+      # again.
+      - name: Cache the torrent engine
+        id: torrent-cache
+        uses: actions/cache@v4
+        with:
+          path: FetchlyCore/Binaries/CLibtorrentShim.xcframework
+          key: libtorrent-${{ runner.os }}-${{ hashFiles('scripts/torrent-pins.sh', 'scripts/build-libtorrent.sh', 'FetchlyCore/TorrentShim/**') }}
+
+      - name: Build the torrent engine
+        if: steps.torrent-cache.outputs.cache-hit != 'true'
+        run: scripts/build-libtorrent.sh
 
       - name: Test FetchlyCore (headless package)
         working-directory: FetchlyCore

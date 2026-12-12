@@ -74,9 +74,16 @@ the same database, so the upgrade kept the whole library.
 Requirements: Xcode 26 or later.
 
 ```zsh
-./scripts/fetch-sidecars.sh   # once: downloads yt-dlp and a pinned ffmpeg, checked by SHA-256
+./scripts/fetch-sidecars.sh     # once: downloads yt-dlp and a pinned ffmpeg, checked by SHA-256
+./scripts/build-libtorrent.sh   # once: builds the torrent engine from pinned sources, about two minutes
 open Fetchly.xcodeproj
 ```
+
+`build-libtorrent.sh` downloads libtorrent, Boost and OpenSSL at the versions pinned in
+`scripts/torrent-pins.sh`, checks each by SHA-256, and builds them with the C wrapper in
+`FetchlyCore/TorrentShim` into `FetchlyCore/Binaries/CLibtorrentShim.xcframework`, for both chips.
+It uses CMake when it is installed and downloads a pinned copy otherwise. Run it again after
+changing the pins or the wrapper.
 
 The app target uses automatic signing with no team, so a local build is ad-hoc signed. Run the
 `FetchlyApp` scheme.

@@ -11,7 +11,12 @@ let package = Package(
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0")
     ],
     targets: [
-        .target(name: "FetchlyCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+        // libtorrent behind a C header, built by scripts/build-libtorrent.sh.
+        .binaryTarget(name: "CLibtorrentShim", path: "Binaries/CLibtorrentShim.xcframework"),
+        .target(
+            name: "FetchlyCore",
+            dependencies: [.product(name: "GRDB", package: "GRDB.swift"), "CLibtorrentShim"]
+        ),
         .testTarget(name: "FetchlyCoreTests", dependencies: ["FetchlyCore"]),
     ]
 )

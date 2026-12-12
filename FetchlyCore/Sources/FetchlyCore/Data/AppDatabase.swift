@@ -165,6 +165,23 @@ public struct AppDatabase: Sendable {
                 """)
         }
 
+        // A torrent's metadata and libtorrent's resume data, so it continues
+        // without checking its files again, and whether it is still seeding
+        // after it finished. Limits are set only when the user changed them.
+        migrator.registerMigration("v5_torrents") { db in
+            try db.execute(sql: """
+                CREATE TABLE torrents (
+                    download_id INTEGER PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE,
+                    info_hash TEXT,
+                    metadata BLOB,
+                    resume_data BLOB,
+                    seeding INTEGER NOT NULL DEFAULT 0,
+                    ratio_limit REAL,
+                    seed_minutes_limit INTEGER
+                );
+                """)
+        }
+
         return migrator
     }
 }

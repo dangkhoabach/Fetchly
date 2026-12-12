@@ -22,13 +22,21 @@ enum AppServices {
         partialsDirectory: AppDatabaseLocation.partialsDirectory(),
         userAgent: userAgent, httpConnections: AppSettings.httpConnections(),
         perHostConnections: AppSettings.perHostConnections(), httpCredentials: KeychainHTTPCredentials(),
-        resumeInterrupted: AppSettings.resumeOnLaunch()
+        resumeInterrupted: AppSettings.resumeOnLaunch(), torrentSettings: torrentSettings
     )
+
+    private static var version: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
 
     /// Sent with file downloads, so a server's logs show which app asked.
     static var userAgent: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        return "Fetchly/\(version) (Macintosh; macOS)"
+        "Fetchly/\(version) (Macintosh; macOS)"
+    }
+
+    /// Trackers see the app's name and peers its "-FE" client code.
+    static var torrentSettings: TorrentSettings {
+        TorrentSettings(userAgent: "Fetchly/\(version)", peerFingerprint: TorrentSettings.fingerprint(version: version))
     }
 
     static let channelWatcher = ChannelWatcher(

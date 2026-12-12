@@ -37,6 +37,11 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
     /// File downloads: a hash to check the finished file against, such as
     /// "sha256:<hex>" (see `Checksum`).
     public var checksum: String?
+    /// Torrents: one priority per file in the torrent's order, 0 skipping
+    /// the file; nil downloads every file.
+    public var filePriorities: [UInt8]?
+    /// Torrents: pieces in order, so a video can play before it is done.
+    public var sequential: Bool?
 
     public init(
         url: String, title: String, formatSelector: String, outputDir: String, outputFormat: String,
@@ -44,9 +49,11 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
         rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
         cookiesFile: String? = nil, splitChapters: Bool = false,
         fileName: String? = nil, headers: [String: String]? = nil, connections: Int? = nil, referrer: String? = nil,
-        checksum: String? = nil
+        checksum: String? = nil, filePriorities: [UInt8]? = nil, sequential: Bool? = nil
     ) {
         self.checksum = checksum
+        self.filePriorities = filePriorities
+        self.sequential = sequential
         self.fileName = fileName
         self.headers = headers
         self.connections = connections
@@ -90,6 +97,7 @@ public actor DownloadManager {
     private let downloadRepo: DownloadRepository
     private let mediaEngine: MediaPipeline
     private let httpEngine: HTTPEngine
+    private let torrentEngine: TorrentEngine
     private let partialsDirectory: URL
     private var maxConcurrent: Int
     private var running: [Int64: DownloadKind] = [:]
@@ -127,13 +135,15 @@ public actor DownloadManager {
     ///   - resumeInterrupted: a download cut off by a quit or a crash goes
     ///     back in the queue instead of waiting paused for Resume.
     ///   - freeSpace: bytes free on the disk of a folder; nil when unknown.
+    ///   - torrentSettings: how the torrent session runs.
     public init(
         ytdlpURL: URL, ffmpegURL: URL?, downloadRepo: DownloadRepository, maxConcurrent: Int = 3,
         partialsDirectory: URL = FileManager.default.temporaryDirectory
             .appendingPathComponent("dkb-downloader", isDirectory: true),
         userAgent: String = "Fetchly (Macintosh; macOS)", httpConnections: Int? = nil,
         perHostConnections: Int = 8, httpCredentials: (any HTTPCredentialProvider)? = nil,
-        resumeInterrupted: Bool = false, freeSpace: @escaping @Sendable (String) -> Int64? = DownloadManager.volumeFreeSpace
+        resumeInterrupted: Bool = false, freeSpace: @escaping @Sendable (String) -> Int64? = DownloadManager.volumeFreeSpace,
+        torrentSettings: TorrentSettings = TorrentSettings()
     ) {
         self.downloadRepo = downloadRepo
         self.freeSpace = freeSpace
@@ -142,6 +152,8 @@ public actor DownloadManager {
             perHostConnections: perHostConnections, credentials: httpCredentials
         )
         self.httpEngine = httpEngine
+        let torrentEngine = TorrentEngine(store: downloadRepo, settings: torrentSettings)
+        self.torrentEngine = torrentEngine
         self.mediaEngine = MediaPipeline(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, http: httpEngine) { id, kind, detail in
             try? downloadRepo.appendLog(id: id, kind, detail: detail)
         }
@@ -152,7 +164,7 @@ public actor DownloadManager {
         self.eventsContinuation = continuation
         try? downloadRepo.reconcileInterrupted(resume: resumeInterrupted)
 
-        for engineEvents in [mediaEngine.events, httpEngine.events] {
+        for engineEvents in [mediaEngine.events, httpEngine.events, torrentEngine.events] {
             Task { [weak self] in
                 for await event in engineEvents {
                     guard let self else { return }
@@ -165,15 +177,32 @@ public actor DownloadManager {
     private func engine(for kind: DownloadKind) -> any DownloadEngine {
         switch kind {
         case .http: return httpEngine
-        case .media, .torrent: return mediaEngine
+        case .media: return mediaEngine
+        case .torrent: return torrentEngine
         }
     }
 
     /// Bytes per second over everything the HTTP engine fetches, media
-    /// formats included; nil for no limit. A media download yt-dlp fetches
-    /// itself keeps its own `--limit-rate`.
+    /// formats included, and the same again over every torrent; nil for no
+    /// limit. A media download yt-dlp fetches itself keeps its own
+    /// `--limit-rate`.
     public func setSpeedLimit(_ bytesPerSecond: Int64?) async {
         await httpEngine.setSpeedLimit(bytesPerSecond)
+        await torrentEngine.setSpeedLimit(bytesPerSecond)
+    }
+
+    public func setTorrentSettings(_ settings: TorrentSettings) async {
+        await torrentEngine.apply(settings)
+    }
+
+    /// Stops sharing a finished torrent; its files stay.
+    public func stopSeeding(downloadId: Int64) async {
+        await torrentEngine.stopSeeding(id: downloadId)
+    }
+
+    /// A torrent in the session, running or seeding; nil otherwise.
+    public func torrentStatus(downloadId: Int64) async -> TorrentStatus? {
+        await torrentEngine.status(id: downloadId)
     }
 
     /// Connections per file download from now on; nil adjusts them.
@@ -196,6 +225,7 @@ public actor DownloadManager {
     public func restore() async {
         removeOrphanedWorkDirs()
         await httpEngine.startWatchingNetwork()
+        await torrentEngine.restoreSeeding()
         await admit()
     }
 
@@ -203,6 +233,7 @@ public actor DownloadManager {
     /// wake that never comes loses nothing.
     public func systemWillSleep() async {
         await httpEngine.checkpointAll()
+        await torrentEngine.checkpointAll()
     }
 
     /// After a wake the old connections are usually dead; file downloads
@@ -230,10 +261,22 @@ public actor DownloadManager {
 
     /// `kind` picks the engine: `.http` for a file fetched straight from its
     /// URL, `.media` for a page yt-dlp reads.
+    /// `torrentMetadata` is a .torrent file's content; the request's URL is
+    /// then a magnet link for the same torrent.
     @discardableResult
-    public func start(_ request: StartDownloadRequest, kind: DownloadKind) async throws -> Int64 {
-        let engineName = kind == .http ? "http" : "ytdlp"
+    public func start(
+        _ request: StartDownloadRequest, kind: DownloadKind, torrentMetadata: Data? = nil
+    ) async throws -> Int64 {
+        let engineName = switch kind {
+        case .http: "http"
+        case .media: "ytdlp"
+        case .torrent: "libtorrent"
+        }
+        let info = try torrentMetadata.map(TorrentInfo.parse)
         let downloadId = try downloadRepo.insertQueued(request: request, kind: kind, engine: engineName)
+        if let torrentMetadata, let info {
+            try downloadRepo.saveTorrentMetadata(id: downloadId, torrentMetadata, infoHash: info.infoHash, name: info.name)
+        }
         try? downloadRepo.appendLog(id: downloadId, .queued)
         if let error = await admit(reportingFailuresExcept: downloadId)[downloadId] {
             throw error
@@ -293,6 +336,7 @@ public actor DownloadManager {
         if active { holds.insert(reason) } else { holds.remove(reason) }
         guard holds != before else { return }
         eventsContinuation.yield(.holdsChanged(holds))
+        await torrentEngine.setSeedingHeld(!holds.isEmpty)
         if holds.isEmpty {
             await admit()
         } else if before.isEmpty {
@@ -379,12 +423,14 @@ public actor DownloadManager {
     }
 
     /// Removes what an unfinished download left on disk: a media download's
-    /// work folder, a file download's part file. For a row about to be
-    /// deleted from the library, or one that won't be retried.
+    /// work folder, a file download's part file, a torrent's files. A
+    /// finished torrent stops seeding. For a row about to be deleted from
+    /// the library, or one that won't be retried.
     public func discardData(downloadId: Int64) async {
         guard running[downloadId] == nil else { return }
         try? FileManager.default.removeItem(at: workDir(for: downloadId))
         await httpEngine.discard(id: downloadId)
+        await torrentEngine.discard(id: downloadId)
     }
 
     /// Called when the app quits. Pauses everything running so no yt-dlp or
@@ -404,6 +450,8 @@ public actor DownloadManager {
         while !running.isEmpty, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
         }
+        // Seeding torrents store their resume data and seed again next time.
+        await torrentEngine.shutdown(timeout: .seconds(2))
         saveStats()
         guard resumeAtNextLaunch else { return }
         for id in wereRunning where running[id] == nil && (try? downloadRepo.status(id: id)) == .paused {

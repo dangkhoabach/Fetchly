@@ -1,0 +1,523 @@
+import Foundation
+
+/// Downloads torrents and magnet links with libtorrent, and keeps sharing
+/// what finished until its limits are reached. One session serves every
+/// torrent: it opens with the first one and closes a while after the last.
+///
+/// The queue stays the app's. A torrent runs only while `DownloadManager`
+/// lets it, libtorrent's own queue is off, and a finished torrent leaves its
+/// slot at once even while it goes on seeding.
+///
+/// A pause, a finish and a quit each save libtorrent's resume data first,
+/// so the torrent continues later without checking its files again.
+public actor TorrentEngine: DownloadEngine {
+    public nonisolated let kind = DownloadKind.torrent
+    public nonisolated let events: AsyncStream<EngineEvent>
+    private let eventsContinuation: AsyncStream<EngineEvent>.Continuation
+
+    struct Timing {
+        var tick: Duration = .milliseconds(500)
+        /// How long a pause or a finish waits for resume data.
+        var resumeTimeout: Duration = .seconds(5)
+        var progressSave: Duration = .seconds(5)
+        /// Resume data of running torrents, for a crash.
+        var resumeSave: Duration = .seconds(120)
+        var idleClose: Duration = .seconds(30)
+    }
+
+    private enum Phase {
+        case downloading
+        /// Waits for its resume data, then leaves the session as paused.
+        case pausing
+        /// All wanted data is in; waits for its resume data, then completes.
+        case finishing
+        /// Finished, no longer a job of the queue, and uploading.
+        case seeding
+        /// Waits for its resume data, then leaves the session.
+        case stopping
+    }
+
+    private struct Torrent {
+        var request: StartDownloadRequest
+        var phase: Phase
+        /// Resume data asked for and not answered yet.
+        var pendingSaves = 0
+        /// When the phase began waiting for resume data.
+        var waitingSince: ContinuousClock.Instant?
+        var lastProgressSave: ContinuousClock.Instant
+        var lastResumeSave: ContinuousClock.Instant
+        var ratioLimit: Double?
+        var seedingMinutes: Int?
+    }
+
+    private let store: any TorrentStateStore
+    private let timing: Timing
+    private var settings: TorrentSettings
+    /// Bytes per second that the app's own conditions allow, such as the
+    /// slow speed of a schedule; nil for no limit.
+    private var speedLimit: Int64?
+    private var session: TorrentSession?
+    private var ticker: Task<Void, Never>?
+    private var idleSince: ContinuousClock.Instant?
+    private var seedingHeld = false
+    private var torrents: [Int64: Torrent] = [:]
+
+    public init(store: any TorrentStateStore, settings: TorrentSettings = TorrentSettings()) {
+        self.init(store: store, settings: settings, timing: Timing())
+    }
+
+    init(store: any TorrentStateStore, settings: TorrentSettings, timing: Timing) {
+        self.store = store
+        self.settings = settings
+        self.timing = timing
+        var continuation: AsyncStream<EngineEvent>.Continuation!
+        self.events = AsyncStream { continuation = $0 }
+        self.eventsContinuation = continuation
+    }
+
+    // MARK: - Settings
+
+    public func apply(_ settings: TorrentSettings) {
+        self.settings = settings
+        session?.apply(effectiveSettings)
+    }
+
+    /// The app's limit over everything it downloads; the lower of it and
+    /// the torrent settings' own limit applies.
+    public func setSpeedLimit(_ bytesPerSecond: Int64?) {
+        guard bytesPerSecond != speedLimit else { return }
+        speedLimit = bytesPerSecond
+        session?.apply(effectiveSettings)
+    }
+
+    private var effectiveSettings: TorrentSettings {
+        var effective = settings
+        effective.downloadLimit = [settings.downloadLimit, speedLimit].compactMap { $0 }.min()
+        return effective
+    }
+
+    // MARK: - Jobs
+
+    public func start(_ job: DownloadJob) throws {
+        let id = job.id
+        let request = job.request
+        guard torrents[id] == nil else { throw TorrentError.rejected("This torrent is already running") }
+        let state = try store.torrentState(id: id)
+        let magnet = request.url.lowercased().hasPrefix("magnet:") ? request.url : nil
+        guard state?.metadata != nil || magnet != nil else {
+            throw TorrentError.rejected("The torrent's metadata is missing")
+        }
+        try FileManager.default.createDirectory(atPath: request.outputDir, withIntermediateDirectories: true)
+        let session = try openSession()
+        // Resume data carries the file choices made since, so the request's
+        // own choices only apply to a fresh start.
+        func add(resume: Data?) throws {
+            try session.add(
+                id: id, savePath: request.outputDir, torrent: state?.metadata, magnet: magnet, resume: resume,
+                priorities: resume == nil ? request.filePriorities : nil, sequential: request.sequential ?? false
+            )
+        }
+        do {
+            try add(resume: state?.resumeData)
+        } catch where state?.resumeData != nil {
+            // Resume data that no longer loads: libtorrent checks the files instead.
+            try store.saveResumeData(id: id, nil)
+            try add(resume: nil)
+        }
+        let now = ContinuousClock.now
+        torrents[id] = Torrent(
+            request: request, phase: .downloading, lastProgressSave: now, lastResumeSave: now,
+            ratioLimit: state?.ratioLimit, seedingMinutes: state?.seedingMinutes
+        )
+    }
+
+    public func pause(id: Int64) {
+        guard let session, torrents[id]?.phase == .downloading else { return }
+        session.pause(id: id)
+        waitForResumeData(id, phase: .pausing)
+    }
+
+    public func cancel(id: Int64, deleteData: Bool) {
+        guard let torrent = torrents[id], torrent.phase != .seeding, torrent.phase != .stopping else { return }
+        session?.remove(id: id, deleteFiles: deleteData)
+        torrents[id] = nil
+        if deleteData { try? store.saveResumeData(id: id, nil) }
+        eventsContinuation.yield(.canceled(id: id))
+    }
+
+    public func snapshot(id: Int64) -> TransferSnapshot? {
+        guard let torrent = torrents[id], torrent.phase != .seeding, torrent.phase != .stopping,
+              let status = session?.status(id: id)
+        else { return nil }
+        return TransferSnapshot(
+            progress: Self.progress(status), downloadedBytes: status.done,
+            totalBytes: status.hasMetadata ? status.wanted : nil, connections: status.peers, canResume: true
+        )
+    }
+
+    /// Where a torrent is, seeding ones included; nil when it isn't in the
+    /// session.
+    public func status(id: Int64) -> TorrentStatus? {
+        guard torrents[id] != nil else { return nil }
+        return session?.status(id: id)
+    }
+
+    /// Every running and seeding torrent stores its resume data now.
+    public func checkpointAll() {
+        guard let session else { return }
+        for (id, torrent) in torrents where torrent.phase == .downloading || torrent.phase == .seeding {
+            requestResumeData(id, from: session)
+        }
+    }
+
+    /// Removes what a stopped torrent left: an unfinished one's files and
+    /// the state it kept. A finished one stops seeding and keeps its files.
+    public func discard(id: Int64) {
+        if let torrent = torrents[id], torrent.phase == .seeding || torrent.phase == .stopping {
+            session?.remove(id: id, deleteFiles: false)
+            torrents[id] = nil
+        }
+        guard let state = try? store.torrentState(id: id) else { return }
+        if !state.completed, let metadata = state.metadata, let folder = try? store.request(id: id)?.outputDir {
+            Self.removeFiles(of: metadata, in: folder)
+        }
+        try? store.clearTorrentState(id: id)
+    }
+
+    // MARK: - Seeding
+
+    /// Seeds again what was seeding when the app last quit. Called at
+    /// launch and when a hold ends.
+    public func restoreSeeding() {
+        guard !seedingHeld, let ids = try? store.seedingTorrentIds(), !ids.isEmpty,
+              let session = try? openSession()
+        else { return }
+        for id in ids where torrents[id] == nil {
+            guard let state = try? store.torrentState(id: id), state.completed, let metadata = state.metadata,
+                  let request = try? store.request(id: id),
+                  let info = try? TorrentInfo.parse(metadata),
+                  FileManager.default.fileExists(atPath: Self.outputPath(of: info.files, name: info.name, in: request.outputDir))
+            else {
+                // Its files went, or the row: nothing left to share.
+                try? store.setSeeding(id: id, false)
+                continue
+            }
+            do {
+                try session.add(
+                    id: id, savePath: request.outputDir, torrent: metadata, magnet: nil, resume: state.resumeData,
+                    priorities: nil
+                )
+            } catch {
+                try? store.setSeeding(id: id, false)
+                continue
+            }
+            let now = ContinuousClock.now
+            torrents[id] = Torrent(
+                request: request, phase: .seeding, lastProgressSave: now, lastResumeSave: now,
+                ratioLimit: state.ratioLimit, seedingMinutes: state.seedingMinutes
+            )
+        }
+    }
+
+    /// Stops sharing a finished torrent for good.
+    public func stopSeeding(id: Int64) {
+        guard torrents[id]?.phase == .seeding else { return }
+        try? store.setSeeding(id: id, false)
+        waitForResumeData(id, phase: .stopping)
+    }
+
+    /// While the queue is held, seeding stops too and starts again after.
+    public func setSeedingHeld(_ held: Bool) {
+        guard held != seedingHeld else { return }
+        seedingHeld = held
+        if held {
+            for (id, torrent) in torrents where torrent.phase == .seeding {
+                waitForResumeData(id, phase: .stopping)
+            }
+        } else {
+            restoreSeeding()
+        }
+    }
+
+    public func isSeeding(id: Int64) -> Bool {
+        torrents[id]?.phase == .seeding
+    }
+
+    /// Stores the resume data of everything still in the session, waiting
+    /// up to `timeout`. Seeding torrents seed again at the next launch. The
+    /// session itself isn't closed: libtorrent may wait on trackers, and the
+    /// process ends anyway.
+    public func shutdown(timeout: Duration) async {
+        seedingHeld = true
+        for (id, torrent) in torrents where torrent.phase == .seeding {
+            waitForResumeData(id, phase: .stopping)
+        }
+        let deadline = ContinuousClock.now + timeout
+        while torrents.values.contains(where: { $0.waitingSince != nil }), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        ticker?.cancel()
+    }
+
+    /// For tests: a peer to connect to without trackers or DHT.
+    func connectPeer(id: Int64, host: String, port: Int) {
+        session?.connectPeer(id: id, host: host, port: port)
+    }
+
+    var hasSession: Bool {
+        session != nil
+    }
+
+    // MARK: - Session
+
+    private func openSession() throws -> TorrentSession {
+        if let session { return session }
+        guard let session = TorrentSession(settings: effectiveSettings) else { throw TorrentError.sessionUnavailable }
+        self.session = session
+        idleSince = nil
+        if ticker == nil {
+            let interval = timing.tick
+            ticker = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: interval)
+                    guard let self, await self.tick() else { return }
+                }
+            }
+        }
+        return session
+    }
+
+    /// One round of alerts and status; false once the session closed.
+    private func tick() -> Bool {
+        guard let session else {
+            ticker = nil
+            return false
+        }
+        for alert in session.popAlerts() {
+            handle(alert, in: session)
+        }
+        let now = ContinuousClock.now
+        for (id, torrent) in torrents {
+            if let since = torrent.waitingSince, now - since > timing.resumeTimeout {
+                // No answer in time: go on without fresh resume data.
+                torrents[id]?.pendingSaves = 0
+                resumeDataSettled(id, in: session)
+                continue
+            }
+            guard let status = session.status(id: id) else { continue }
+            switch torrent.phase {
+            case .downloading:
+                eventsContinuation.yield(.progress(id: id, progress: Self.progress(status)))
+                if now - torrent.lastProgressSave >= timing.progressSave {
+                    saveProgress(id, status)
+                    torrents[id]?.lastProgressSave = now
+                }
+            case .seeding:
+                if status.state == .downloading || status.state == .metadata {
+                    // Its files changed on disk since it finished: seeding
+                    // would download them again.
+                    try? store.setSeeding(id: id, false)
+                    waitForResumeData(id, phase: .stopping)
+                    continue
+                }
+                if seedingDone(torrent, status) { stopSeeding(id: id) }
+            default:
+                break
+            }
+            if torrent.phase == .downloading || torrent.phase == .seeding,
+               now - torrent.lastResumeSave >= timing.resumeSave {
+                requestResumeData(id, from: session)
+                torrents[id]?.lastResumeSave = now
+            }
+        }
+        return closeIfIdle(now)
+    }
+
+    /// Closes the session after it held nothing for a while. libtorrent's
+    /// close waits on trackers, so it happens off the actor.
+    private func closeIfIdle(_ now: ContinuousClock.Instant) -> Bool {
+        guard torrents.isEmpty else {
+            idleSince = nil
+            return true
+        }
+        let since = idleSince ?? now
+        idleSince = since
+        guard now - since >= timing.idleClose, let closing = session else { return true }
+        session = nil
+        ticker = nil
+        idleSince = nil
+        Task.detached { withExtendedLifetime(closing) {} }
+        return false
+    }
+
+    private func handle(_ alert: TorrentAlert, in session: TorrentSession) {
+        switch alert {
+        case .metadata(let id):
+            guard torrents[id] != nil, let data = session.torrentFile(id: id),
+                  let info = try? TorrentInfo.parse(data)
+            else { return }
+            try? store.saveTorrentMetadata(id: id, data, infoHash: info.infoHash, name: info.name)
+        case .finished(let id):
+            // Also arrives when a finished torrent is added to seed.
+            guard torrents[id]?.phase == .downloading else { return }
+            if let status = session.status(id: id) { saveProgress(id, status) }
+            waitForResumeData(id, phase: .finishing)
+            eventsContinuation.yield(.finishing(id: id))
+        case .error(let id, let message):
+            guard let torrent = torrents[id] else { return }
+            session.remove(id: id, deleteFiles: false)
+            torrents[id] = nil
+            switch torrent.phase {
+            case .seeding, .stopping:
+                try? store.setSeeding(id: id, false)
+                try? store.appendLog(id: id, .failed, detail: message, at: Date())
+            case .downloading, .pausing, .finishing:
+                eventsContinuation.yield(.failed(id: id, message: message))
+            }
+        case .resumeData(let id, let data):
+            guard torrents[id] != nil else { return }
+            try? store.saveResumeData(id: id, data)
+            resumeDataArrived(id, in: session)
+        case .resumeFailed(let id, _):
+            // A magnet without metadata yet has nothing to save.
+            resumeDataArrived(id, in: session)
+        case .listenFailed:
+            break
+        }
+    }
+
+    private func requestResumeData(_ id: Int64, from session: TorrentSession) {
+        torrents[id]?.pendingSaves += 1
+        session.saveResume(id: id)
+    }
+
+    private func waitForResumeData(_ id: Int64, phase: Phase) {
+        guard let session, torrents[id] != nil else { return }
+        torrents[id]?.phase = phase
+        torrents[id]?.waitingSince = .now
+        requestResumeData(id, from: session)
+    }
+
+    private func resumeDataArrived(_ id: Int64, in session: TorrentSession) {
+        guard let torrent = torrents[id] else { return }
+        torrents[id]?.pendingSaves = max(0, torrent.pendingSaves - 1)
+        // An earlier save may answer first; the last one is the newest.
+        guard torrent.pendingSaves <= 1 else { return }
+        resumeDataSettled(id, in: session)
+    }
+
+    /// The phase that waited for resume data moves on.
+    private func resumeDataSettled(_ id: Int64, in session: TorrentSession) {
+        guard let torrent = torrents[id], torrent.waitingSince != nil else { return }
+        torrents[id]?.waitingSince = nil
+        switch torrent.phase {
+        case .pausing:
+            session.remove(id: id, deleteFiles: false)
+            torrents[id] = nil
+            eventsContinuation.yield(.paused(id: id))
+        case .finishing:
+            complete(id, torrent, in: session)
+        case .stopping:
+            session.remove(id: id, deleteFiles: false)
+            torrents[id] = nil
+        case .downloading, .seeding:
+            break
+        }
+    }
+
+    private func complete(_ id: Int64, _ torrent: Torrent, in session: TorrentSession) {
+        let files = session.files(id: id).filter { !$0.isPad }
+        let folder = torrent.request.outputDir
+        if let source = URL(string: torrent.request.url) {
+            let referrer = torrent.request.referrer.flatMap(URL.init(string:))
+            for file in files where file.priority > 0 {
+                FinishedFile.markDownloaded(
+                    URL(fileURLWithPath: folder).appendingPathComponent(file.path), from: source, referrer: referrer
+                )
+            }
+        }
+        let output = Self.outputPath(of: files, name: session.status(id: id)?.name ?? "", in: folder)
+        // While held it waits for the hold to end, like one restored at launch.
+        let seeds = shouldSeed(torrent)
+        if seeds && !seedingHeld {
+            torrents[id]?.phase = .seeding
+        } else {
+            session.remove(id: id, deleteFiles: false)
+            torrents[id] = nil
+        }
+        try? store.setSeeding(id: id, seeds)
+        eventsContinuation.yield(.completed(id: id, outputPath: output))
+    }
+
+    private func saveProgress(_ id: Int64, _ status: TorrentStatus) {
+        try? store.setProgress(id: id, written: status.done, total: status.hasMetadata ? status.wanted : nil)
+    }
+
+    private func limits(_ torrent: Torrent) -> (ratio: Double?, minutes: Int?) {
+        (torrent.ratioLimit ?? settings.ratioLimit, torrent.seedingMinutes ?? settings.seedingMinutes)
+    }
+
+    /// A limit of 0 means not to seed at all.
+    private func shouldSeed(_ torrent: Torrent) -> Bool {
+        let limits = limits(torrent)
+        return limits.ratio != 0 && limits.minutes != 0
+    }
+
+    private func seedingDone(_ torrent: Torrent, _ status: TorrentStatus) -> Bool {
+        let limits = limits(torrent)
+        return Self.limitReached(ratio: limits.ratio, minutes: limits.minutes, status: status)
+    }
+
+    /// Uploaded `ratio` times the wanted bytes, or seeded `minutes`.
+    static func limitReached(ratio: Double?, minutes: Int?, status: TorrentStatus) -> Bool {
+        if let ratio, status.wanted > 0, Double(status.allTimeUpload) >= ratio * Double(status.wanted) {
+            return true
+        }
+        if let minutes, status.seedingSeconds >= Int64(minutes) * 60 {
+            return true
+        }
+        return false
+    }
+
+    // MARK: - Helpers
+
+    static func progress(_ status: TorrentStatus) -> DownloadProgress {
+        .transfer(
+            written: status.done, total: status.hasMetadata ? status.wanted : nil,
+            bytesPerSecond: Double(status.downloadRate)
+        )
+    }
+
+    /// The file itself for a torrent of one file, else its top folder.
+    static func outputPath(of files: [TorrentFile], name: String, in folder: String) -> String {
+        let shown = files.filter { !$0.isPad }
+        let base = URL(fileURLWithPath: folder)
+        if shown.count == 1 { return base.appendingPathComponent(shown[0].path).path }
+        let top = shown.first?.path.split(separator: "/").first.map(String.init) ?? name
+        return base.appendingPathComponent(top).path
+    }
+
+    /// Deletes the files a torrent wrote in `folder`, its part file, and the
+    /// folders it made that are empty now. Only paths inside `folder`.
+    static func removeFiles(of metadata: Data, in folder: String) {
+        guard let info = try? TorrentInfo.parse(metadata) else { return }
+        let base = URL(fileURLWithPath: folder).standardizedFileURL
+        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        var folders: Set<String> = []
+        for file in info.files where !file.isPad {
+            let url = base.appendingPathComponent(file.path).standardizedFileURL
+            guard url.path.hasPrefix(prefix) else { continue }
+            try? FileManager.default.removeItem(at: url)
+            var parent = url.deletingLastPathComponent()
+            while parent.path.hasPrefix(prefix) {
+                folders.insert(parent.path)
+                parent = parent.deletingLastPathComponent()
+            }
+        }
+        try? FileManager.default.removeItem(at: base.appendingPathComponent("." + info.infoHash + ".parts"))
+        // Deepest first; rmdir leaves a folder that still holds anything.
+        for path in folders.sorted(by: { $0.count > $1.count }) {
+            rmdir(path)
+        }
+    }
+}
