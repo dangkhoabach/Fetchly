@@ -258,7 +258,7 @@ final class HomeViewModel {
         torrent = offer
         torrentPriorities = offer.info.files.map { $0.isPad ? 0 : 4 }
         torrentSequential = false
-        torrentOutputDir = LinkStarter.outputDir(fileName: offer.info.name, url: offer.magnet)
+        torrentOutputDir = LinkStarter.torrentDir(offer)
         // A local .torrent file's path isn't worth remembering.
         if !link.lowercased().hasPrefix("file:") { try? urlHistoryRepo.upsert(url: link, title: offer.info.name) }
     }

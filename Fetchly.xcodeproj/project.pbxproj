@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		52D979067D2BCAA8FC68B1FC /* THIRD-PARTY-NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = 83E2B79F131346D53A2EBB27 /* THIRD-PARTY-NOTICES.md */; };
+		198D02ACC4EDA81E2F60942C /* TorrentInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87626FEDBFB78A6D0CB814FF /* TorrentInspector.swift */; };
+		41D549DEB4E7BD5B8E6E2C0C /* TorrentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D265BF8781A050994F49ECD6 /* TorrentActions.swift */; };
 		9B35B92B5849F491878153EC /* TorrentSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F9DEB120B5059014BDB7E7 /* TorrentSettings.swift */; };
 		8B8C9672940A64E45E8E4FBF /* TorrentCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE3F65BD4D2A945B963F47CF /* TorrentCard.swift */; };
 		AF8D54FB8DA7C3B41784A7CE /* BrowserSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A4456897D1E496A7997236E /* BrowserSettings.swift */; };
@@ -96,6 +99,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		83E2B79F131346D53A2EBB27 /* THIRD-PARTY-NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "THIRD-PARTY-NOTICES.md"; sourceTree = SOURCE_ROOT; };
+		87626FEDBFB78A6D0CB814FF /* TorrentInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentInspector.swift; sourceTree = "<group>"; };
+		D265BF8781A050994F49ECD6 /* TorrentActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentActions.swift; sourceTree = "<group>"; };
 		C4F9DEB120B5059014BDB7E7 /* TorrentSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentSettings.swift; sourceTree = "<group>"; };
 		FE3F65BD4D2A945B963F47CF /* TorrentCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentCard.swift; sourceTree = "<group>"; };
 		0A4456897D1E496A7997236E /* BrowserSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserSettings.swift; sourceTree = "<group>"; };
@@ -240,6 +246,7 @@
 		923993D21F55138BA736E56E /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				87626FEDBFB78A6D0CB814FF /* TorrentInspector.swift */,
 				0AE0CCA4DFAB8BC1F95FCEE8 /* DownloadInspector.swift */,
 				3E63D711387AE20C5A978861 /* ContentView.swift */,
 				904297B3BDED2480AC080C72 /* SidebarSettingsRow.swift */,
@@ -281,6 +288,7 @@
 				E260D5E7073BF80F746E8D94 /* FetchlyApp */,
 				2CF58B17B8B4BDEBCF4B62A9 /* FetchlyHost */,
 				7854C7616E85D4B05AC33D8A /* Packages */,
+				83E2B79F131346D53A2EBB27 /* THIRD-PARTY-NOTICES.md */,
 				BA5A756168DCB7595FFEB3AA /* Products */,
 			);
 			sourceTree = "<group>";
@@ -323,6 +331,7 @@
 		E29817C039285A2D1F192AE2 /* Queue */ = {
 			isa = PBXGroup;
 			children = (
+				D265BF8781A050994F49ECD6 /* TorrentActions.swift */,
 				B64372E6A8DD3A00936EC016 /* QueueView.swift */,
 				31095241CFC98CB987F23657 /* QueueViewModel.swift */,
 			);
@@ -457,6 +466,7 @@
 				5075C528F1FD480E416910A4 /* InfoPlist.xcstrings in Resources */,
 				2E6FC01580D8694DC13177FF /* ServicesMenu.xcstrings in Resources */,
 				6FA72CC844BAB20807C8C388 /* AppShortcuts.xcstrings in Resources */,
+				52D979067D2BCAA8FC68B1FC /* THIRD-PARTY-NOTICES.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -498,6 +508,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				198D02ACC4EDA81E2F60942C /* TorrentInspector.swift in Sources */,
+				41D549DEB4E7BD5B8E6E2C0C /* TorrentActions.swift in Sources */,
 				9B35B92B5849F491878153EC /* TorrentSettings.swift in Sources */,
 				8B8C9672940A64E45E8E4FBF /* TorrentCard.swift in Sources */,
 				AF8D54FB8DA7C3B41784A7CE /* BrowserSettings.swift in Sources */,

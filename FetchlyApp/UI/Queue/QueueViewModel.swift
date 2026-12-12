@@ -9,12 +9,19 @@ import Observation
 @MainActor
 final class QueueViewModel {
     private(set) var snapshots: [Int64: TransferSnapshot] = [:]
+    /// Torrents downloading or seeding, with peers and upload speed.
+    private(set) var torrents: [Int64: TorrentStatus] = [:]
+    private var seedingIds: Set<Int64> = []
 
     /// Every row the queue still owns, in the order `ordered` gives.
     var downloads: [Download] { Self.ordered(DownloadListStore.shared.active) }
     /// Running, finishing and paused.
     var started: [Download] { downloads.filter { $0.status != .queued } }
     var waiting: [Download] { downloads.filter { $0.status == .queued } }
+    /// Finished torrents still sharing, newest first.
+    var seeding: [Download] {
+        DownloadListStore.shared.all.filter { $0.id.map(seedingIds.contains) ?? false }
+    }
 
     func start() {
         DownloadListStore.shared.start()
@@ -24,11 +31,18 @@ final class QueueViewModel {
     func followSnapshots() async {
         while !Task.isCancelled {
             var fresh: [Int64: TransferSnapshot] = [:]
+            var freshTorrents = await AppServices.downloadManager.seedingTorrents()
+            let freshSeeding = Set(freshTorrents.keys)
             for download in DownloadListStore.shared.transferring {
                 guard let id = download.id else { continue }
                 fresh[id] = await AppServices.downloadManager.snapshot(downloadId: id)
+                if download.kind == .torrent {
+                    freshTorrents[id] = await AppServices.downloadManager.torrentStatus(downloadId: id)
+                }
             }
             if fresh != snapshots { snapshots = fresh }
+            if freshTorrents != torrents { torrents = freshTorrents }
+            if freshSeeding != seedingIds { seedingIds = freshSeeding }
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
@@ -64,6 +78,11 @@ final class QueueViewModel {
 
     func cancel(_ id: Int64) async {
         await AppServices.downloadManager.cancel(downloadId: id)
+    }
+
+    func stopSeeding(_ id: Int64) async {
+        await AppServices.downloadManager.stopSeeding(downloadId: id)
+        seedingIds.remove(id)
     }
 
     func pauseAll() async {

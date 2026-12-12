@@ -80,7 +80,7 @@ struct QueueView: View {
 
     @ViewBuilder
     private var list: some View {
-        if viewModel.downloads.isEmpty {
+        if viewModel.downloads.isEmpty && viewModel.seeding.isEmpty {
             Text(t("queue.empty"))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -101,6 +101,12 @@ struct QueueView: View {
                     Section(t("queue.section.waiting")) {
                         ForEach(viewModel.waiting) { row($0).tag($0.id ?? -1) }
                             .onMove { viewModel.moveWaiting(from: $0, to: $1) }
+                    }
+                }
+                if !viewModel.seeding.isEmpty {
+                    // Finished, out of the queue, and still sharing.
+                    Section(t("queue.section.seeding")) {
+                        ForEach(viewModel.seeding) { seedingRow($0).tag($0.id ?? -1) }
                     }
                 }
             }
@@ -130,7 +136,7 @@ struct QueueView: View {
 
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Image(systemName: download.kind == .http ? "doc" : "play.rectangle")
+                Image(systemName: download.kindSymbol)
                     .foregroundStyle(.secondary)
                 Text(download.title.isEmpty ? download.url : download.title).font(.callout).lineLimit(1)
                 Spacer()
@@ -162,7 +168,7 @@ struct QueueView: View {
                 // the line under it shows.
                 .accessibilityLabel(download.title.isEmpty ? download.url : download.title)
                 .accessibilityValue(spokenProgress(snapshot: snapshot, progress: progress))
-                details(snapshot: snapshot, progress: progress)
+                details(snapshot: snapshot, progress: progress, torrent: viewModel.torrents[id])
             }
         }
         .padding(.vertical, 6)
@@ -187,11 +193,14 @@ struct QueueView: View {
     }
 
     /// Bytes or percent, speed, connections and time left, then a warning
-    /// for a file that would start over after a pause.
+    /// for a file that would start over after a pause. A torrent shows its
+    /// peers and upload speed instead of connections.
     @ViewBuilder
-    private func details(snapshot: TransferSnapshot?, progress: DownloadProgress?) -> some View {
+    private func details(snapshot: TransferSnapshot?, progress: DownloadProgress?, torrent: TorrentStatus?) -> some View {
         HStack(spacing: 12) {
-            if let written = snapshot?.downloadedBytes {
+            if let torrent, torrent.state == .checking || torrent.state == .metadata {
+                Text(t(torrent.state == .checking ? "queue.torrentChecking" : "queue.torrentMetadata"))
+            } else if let written = snapshot?.downloadedBytes {
                 if let total = snapshot?.totalBytes, total > 0 {
                     Text(t("queue.bytesOf", ["done": Self.bytes(written), "total": Self.bytes(total)]))
                 } else {
@@ -203,7 +212,12 @@ struct QueueView: View {
             if let speed = progress?.speed.trimmingCharacters(in: .whitespaces), !speed.isEmpty {
                 Text(speed)
             }
-            if let connections = snapshot?.connections, connections > 1 {
+            if let torrent {
+                if torrent.uploadRate > 0 {
+                    Text(t("queue.uploadSpeed", ["speed": DownloadProgress.formatBytes(Double(torrent.uploadRate)) + "/s"]))
+                }
+                Text(t("queue.peers", ["peers": "\(torrent.peers)", "seeds": "\(torrent.seeds)"]))
+            } else if let connections = snapshot?.connections, connections > 1 {
                 Text(t("queue.connections", ["count": "\(connections)"]))
             } else if snapshot?.connections == 0, snapshot?.downloadedBytes != nil {
                 // Every connection to this server is taken by other downloads.
@@ -221,6 +235,53 @@ struct QueueView: View {
             Label(t("queue.cantResume"), systemImage: "exclamationmark.triangle")
                 .font(.caption)
                 .foregroundStyle(.orange)
+        }
+    }
+
+    /// A finished torrent still sharing: how much it sent, and Stop.
+    private func seedingRow(_ download: Download) -> some View {
+        let id = download.id ?? -1
+        let status = viewModel.torrents[id]
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.up.circle")
+                    .foregroundStyle(.green)
+                Text(download.title.isEmpty ? download.url : download.title).font(.callout).lineLimit(1)
+                Spacer()
+                Button {
+                    Task { await viewModel.stopSeeding(id) }
+                } label: {
+                    Image(systemName: "stop.fill")
+                }
+                .buttonStyle(.plain)
+                .help(t("queue.stopSeeding"))
+                .accessibilityLabel(t("queue.stopSeeding"))
+            }
+            HStack(spacing: 12) {
+                if let status {
+                    Text(t("queue.uploadSpeed", ["speed": DownloadProgress.formatBytes(Double(status.uploadRate)) + "/s"]))
+                    Text(t("queue.ratio", ["ratio": status.ratioText]))
+                    Text(t("queue.peers", ["peers": "\(status.peers)", "seeds": "\(status.seeds)"]))
+                } else {
+                    Text(t("queue.seeding"))
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+        }
+        .padding(.vertical, 6)
+        .contextMenu {
+            Button(t("queue.stopSeeding")) { Task { await viewModel.stopSeeding(id) } }
+            if let path = download.outputPath {
+                Button(t("library.reveal")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+            }
+            Button(t("torrent.recheck")) { TorrentActions.recheck(download) }
+            Button(t("torrent.move")) { TorrentActions.chooseFolderAndMove(download) }
+            Button(t("queue.copyLink")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(download.url, forType: .string)
+            }
         }
     }
 
@@ -278,6 +339,7 @@ struct QueueView: View {
         // Decides what happens when it finishes; the folder was chosen at the start.
         CategoryMenu(record: download) { try? AppServices.downloadRepo.setCategory(id: id, $0) }
         Divider()
+        TorrentMenuItems(download: download)
         Button(t("queue.cancel"), role: .destructive) { Task { await viewModel.cancel(id) } }
     }
 }

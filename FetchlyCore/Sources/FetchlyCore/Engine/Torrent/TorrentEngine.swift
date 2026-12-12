@@ -168,6 +168,22 @@ public actor TorrentEngine: DownloadEngine {
         return session?.status(id: id)
     }
 
+    /// The finished torrents sharing now, with their figures.
+    public func seeding() -> [Int64: TorrentStatus] {
+        guard let session else { return [:] }
+        var found: [Int64: TorrentStatus] = [:]
+        for (id, torrent) in torrents where torrent.phase == .seeding {
+            found[id] = session.status(id: id)
+        }
+        return found
+    }
+
+    /// Bytes per second sent over every torrent, seeding ones included.
+    public func uploadRate() -> Int {
+        guard let session else { return 0 }
+        return torrents.keys.compactMap { session.status(id: $0)?.uploadRate }.reduce(0, +)
+    }
+
     /// Everything known of a torrent in the session, seeding ones included.
     public func details(id: Int64) -> TorrentDetails? {
         guard torrents[id] != nil, let session, let status = session.status(id: id) else { return nil }

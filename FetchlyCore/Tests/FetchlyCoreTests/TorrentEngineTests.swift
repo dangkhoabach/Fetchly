@@ -687,6 +687,20 @@ struct TorrentEngineTests {
         #expect(!TorrentEngine.limitReached(ratio: nil, minutes: nil, status: status))
     }
 
+    @Test func trackersReadAndWriteAsTextWithTiers() throws {
+        let text = "udp://a.example:80\nhttp://b.example/announce\n\n\n https://c.example/announce \nudp://a.example:80\n"
+        let parsed = try TrackerList.parse(text)
+        #expect(parsed.map(\.url) == ["udp://a.example:80", "http://b.example/announce", "https://c.example/announce"])
+        #expect(parsed.map(\.tier) == [0, 0, 1])
+        let trackers = parsed.map {
+            TorrentTracker(url: $0.url, tier: $0.tier, state: .idle, message: nil, seeds: nil, peers: nil, nextAnnounce: nil)
+        }
+        #expect(TrackerList.text(trackers) == "udp://a.example:80\nhttp://b.example/announce\n\nhttps://c.example/announce")
+        #expect(try TrackerList.parse("").isEmpty)
+        #expect(throws: TorrentError.self) { try TrackerList.parse("udp://ok.example:1\nnot a tracker") }
+        #expect(throws: TorrentError.self) { try TrackerList.parse("ftp://a.example/announce") }
+    }
+
     @Test func thePeerIdNamesFetchlyAndItsVersion() {
         #expect(TorrentSettings.fingerprint(version: "3.3.0") == "-FE3300-")
         #expect(TorrentSettings.fingerprint(version: "12.1") == "-FE9100-")

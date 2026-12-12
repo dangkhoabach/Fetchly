@@ -109,12 +109,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// queue are in the database for the next launch, which continues the
     /// ones that were running unless the setting says otherwise. Sparkle
     /// quits the app through here too before it installs an update.
+    ///
+    /// A quit the user asked for while torrents download or share asks
+    /// first; a logout, a restart and Sparkle's update don't.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let asks = AppSettings.askBeforeQuittingTorrents() && !AppUpdater.isRelaunching && !Self.systemIsQuitting
         Task {
+            if asks {
+                let count = await AppServices.downloadManager.activeTorrentCount()
+                if count > 0, !confirmQuit(torrents: count) {
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+            }
             await AppServices.downloadManager.shutdown(resumeAtNextLaunch: AppSettings.resumeOnLaunch())
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// The quit comes from a logout, a restart or a shutdown.
+    @MainActor
+    private static var systemIsQuitting: Bool {
+        NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: kAEQuitReason) != nil
+    }
+
+    @MainActor
+    private func confirmQuit(torrents count: Int) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = t("quit.torrents.title")
+        alert.informativeText = t("quit.torrents.message", ["count": "\(count)"])
+        alert.addButton(withTitle: t("quit.torrents.quit"))
+        alert.addButton(withTitle: t("quit.torrents.cancel"))
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = t("quit.torrents.dontAsk")
+        NSApp.activate()
+        let quits = alert.runModal() == .alertFirstButtonReturn
+        if quits, alert.suppressionButton?.state == .on { AppSettings.setAskBeforeQuittingTorrents(false) }
+        return quits
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {

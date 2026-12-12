@@ -32,6 +32,8 @@ enum AppSettings {
         static let afterQueue = "dkb-downloader:afterQueue"
         static let browserIntegration = "dkb-downloader:browserIntegration"
         static let browsersSeen = "dkb-downloader:browsersSeen"
+        static let askBeforeQuittingTorrents = "dkb-downloader:askBeforeQuittingTorrents"
+        static let torrents = "dkb-downloader:torrents"
     }
 
     /// Falls back to the OS Downloads folder and persists it the first time
@@ -197,6 +199,24 @@ enum AppSettings {
         defaults.set(seen, forKey: Keys.browsersSeen)
     }
 
+    static func torrentPreferences() -> TorrentPreferences {
+        load(TorrentPreferences.self, Keys.torrents) ?? TorrentPreferences()
+    }
+
+    static func setTorrentPreferences(_ value: TorrentPreferences) {
+        store(value, Keys.torrents)
+    }
+
+    /// Quitting while torrents download or share asks first. On by default.
+    static func askBeforeQuittingTorrents() -> Bool {
+        defaults.object(forKey: Keys.askBeforeQuittingTorrents) == nil
+            ? true : defaults.bool(forKey: Keys.askBeforeQuittingTorrents)
+    }
+
+    static func setAskBeforeQuittingTorrents(_ on: Bool) {
+        defaults.set(on, forKey: Keys.askBeforeQuittingTorrents)
+    }
+
     /// The Mac stays awake while something downloads. On by default.
     static func preventSleep() -> Bool {
         defaults.object(forKey: Keys.preventSleep) == nil ? true : defaults.bool(forKey: Keys.preventSleep)
@@ -272,6 +292,32 @@ enum AppSettings {
     private static func store(_ value: some Encodable, _ key: String) {
         defaults.set(try? JSONEncoder().encode(value), forKey: key)
     }
+}
+
+/// Settings › Torrents. Stored as one value: a field added later must be
+/// optional, or what an older version stored would no longer load.
+struct TorrentPreferences: Codable, Equatable {
+    /// 0 picks a free port each time the torrent session opens.
+    var port = 0
+    /// UPnP and NAT-PMP on the router.
+    var portMapping = true
+    var dht = true
+    var localDiscovery = true
+    var requireEncryption = false
+    /// Over every torrent; 0 keeps libtorrent's own limit.
+    var maxConnections = 0
+    /// KB/s over every torrent; 0 for no limit.
+    var downloadKB = 0
+    var uploadKB = 0
+    /// Finished torrents share what they downloaded, until a limit is met.
+    var seeds = true
+    /// nil for no limit.
+    var ratio: Double? = 1.0
+    var seedingMinutes: Int? = 60
+    /// Torrents use only this network interface, such as a VPN's; nil for any.
+    var interfaceName: String?
+    /// Where torrents are saved; nil follows the categories' folders.
+    var folder: String?
 }
 
 /// The hours downloads may run in.

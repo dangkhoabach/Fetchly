@@ -34,10 +34,21 @@ enum AppServices {
         "Fetchly/\(version) (Macintosh; macOS)"
     }
 
-    /// Trackers see the app's name and peers its "-FE" client code.
+    /// Settings › Torrents. Trackers see the app's name and peers its "-FE"
+    /// client code.
     static var torrentSettings: TorrentSettings {
+        let preferences = AppSettings.torrentPreferences()
+        func bytes(_ kilobytes: Int) -> Int64? { kilobytes > 0 ? Int64(kilobytes) * 1024 : nil }
         var settings = TorrentSettings(
-            userAgent: "Fetchly/\(version)", peerFingerprint: TorrentSettings.fingerprint(version: version)
+            userAgent: "Fetchly/\(version)", peerFingerprint: TorrentSettings.fingerprint(version: version),
+            listenPort: preferences.port, interfaceName: preferences.interfaceName,
+            downloadLimit: bytes(preferences.downloadKB), uploadLimit: bytes(preferences.uploadKB),
+            connectionsLimit: preferences.maxConnections > 0 ? preferences.maxConnections : nil,
+            dht: preferences.dht, localDiscovery: preferences.localDiscovery, portMapping: preferences.portMapping,
+            requireEncryption: preferences.requireEncryption,
+            // A ratio of 0 doesn't seed at all.
+            ratioLimit: preferences.seeds ? preferences.ratio : 0,
+            seedingMinutes: preferences.seeds ? preferences.seedingMinutes : 0
         )
         #if DEBUG
         // A development build tried against a seeder on this Mac stays on the

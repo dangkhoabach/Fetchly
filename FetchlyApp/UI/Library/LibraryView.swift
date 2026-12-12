@@ -179,6 +179,7 @@ struct LibraryView: View {
                                 Button(t("library.quickLook")) { previewURL = url }
                                 Divider()
                             }
+                            TorrentMenuItems(download: record)
                             CategoryMenu(record: record) { viewModel.setCategory(record.id, $0) }
                         }
                         .onDrag { dragItem(record) }

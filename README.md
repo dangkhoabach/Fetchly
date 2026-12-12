@@ -22,6 +22,12 @@ also watch a channel or playlist and fetch new uploads as they appear.
   every link you have fetched, searchable and ready to fetch again.
 - **Watch**: a channel or playlist is checked on a schedule and new uploads are downloaded
   automatically.
+- **Torrents**: magnet links and .torrent files, with the files to fetch, their priority and an
+  in-order mode so a video can play before it is done. The inspector shows the pieces, peers and
+  trackers, which can be edited. Finished torrents seed until a ratio or a time limit, 1.0 or an
+  hour by default. Torrents can be held to one network interface, such as a VPN's, and wait
+  when it is down. Fetchly opens magnet links and .torrent files only after you choose it as
+  their app in Settings.
 - yt-dlp updates itself in the background, independently of the app's own releases. The
   update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
 - Notifications, a menu bar panel with the downloads in progress and those waiting, light and
@@ -34,6 +40,9 @@ also watch a channel or playlist and fetch new uploads as they appear.
 Fetchly downloads only what yt-dlp can fetch from a public URL. It does not break DRM or
 any other copy protection. Download only content you own, content that is licensed for
 download, or content you have permission to save, and follow the terms of the site you use.
+BitTorrent shares what you download with other people while it runs, and seeding keeps sharing
+it afterwards: use torrents only for files you have the right to share, such as free software
+and openly licensed media. Private torrents never use DHT, local discovery or peer exchange.
 The screenshots show films from the [Blender Foundation](https://studio.blender.org/films/),
 released under Creative Commons.
 
@@ -61,10 +70,14 @@ and updates, and moves itself from `MediaCatch.app` to `Fetchly.app` the first t
   the channel watcher, SQLite storage. It is tested headless.
 - **`FetchlyApp`** (SwiftUI and AppKit): the windows, the menu bar, notifications and
   Sparkle.
+- **The torrent engine**: [libtorrent](https://libtorrent.org/) 2.1 behind a small C wrapper,
+  linked statically, with Boost and OpenSSL. One session runs every torrent; the app's own queue
+  decides which ones download.
 - yt-dlp and ffmpeg are bundled in `Contents/Resources/bin`. See
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses: yt-dlp is public domain
   (Unlicense), the bundled ffmpeg build is GPL v3 and the notice carries the offer of its
-  source.
+  source. The same notices, with those of the torrent engine, are in the app under
+  **About Fetchly → Licenses**.
 
 The first version was built with Tauri and React; it was rewritten in Swift in 2026 and reads
 the same database, so the upgrade kept the whole library.

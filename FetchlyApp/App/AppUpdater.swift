@@ -18,9 +18,19 @@ import Sparkle
 enum AppUpdater {
     static let shared = SPUStandardUpdaterController(
         startingUpdater: true,
-        updaterDelegate: nil,
+        updaterDelegate: delegate,
         userDriverDelegate: nil
     )
+
+    private static let delegate = UpdaterDelegate()
+    /// Sparkle quits the app to put the update in place.
+    private(set) static var isRelaunching = false
+
+    private final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
+        func updaterWillRelaunchApplication(_ updater: SPUUpdater) {
+            MainActor.assumeIsolated { AppUpdater.isRelaunching = true }
+        }
+    }
 
     /// Round-trips Sparkle's own preference rather than shadowing it in
     /// `@AppStorage` — a second copy would drift from the answer Sparkle

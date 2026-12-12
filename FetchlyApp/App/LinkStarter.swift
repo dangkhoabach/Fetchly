@@ -59,6 +59,12 @@ enum LinkStarter {
         return try await AppServices.downloadManager.loadTorrent(link, userAgent: AppServices.userAgent, headers: headers ?? [:])
     }
 
+    /// The folder of Settings › Torrents, else the category's.
+    @MainActor
+    static func torrentDir(_ offer: TorrentOffer) -> String {
+        AppSettings.torrentPreferences().folder ?? outputDir(fileName: offer.info.name, url: offer.magnet)
+    }
+
     /// The torrent under its magnet link, into the folder its name belongs
     /// to. `priorities` has one value per file, 0 skipping it; nil takes them
     /// all.
@@ -69,7 +75,7 @@ enum LinkStarter {
     ) -> StartDownloadRequest {
         StartDownloadRequest(
             url: offer.magnet, title: offer.info.name, formatSelector: "",
-            outputDir: outputDir ?? Self.outputDir(fileName: offer.info.name, url: offer.magnet), outputFormat: "",
+            outputDir: outputDir ?? torrentDir(offer), outputFormat: "",
             referrer: referrer, filePriorities: priorities, sequential: sequential ? true : nil
         )
     }

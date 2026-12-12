@@ -222,6 +222,21 @@ public actor DownloadManager {
         await torrentEngine.status(id: downloadId)
     }
 
+    /// The finished torrents sharing now.
+    public func seedingTorrents() async -> [Int64: TorrentStatus] {
+        await torrentEngine.seeding()
+    }
+
+    /// Bytes per second sent over every torrent.
+    public func torrentUploadRate() async -> Int {
+        await torrentEngine.uploadRate()
+    }
+
+    /// Torrents downloading or sharing: what a quit would stop.
+    public func activeTorrentCount() async -> Int {
+        running.values.filter { $0 == .torrent }.count + (await torrentEngine.seeding()).count
+    }
+
     /// What the inspector shows of a torrent row. One outside the session
     /// has no status, peers or pieces: its files come from its metadata,
     /// with the choices of its request.

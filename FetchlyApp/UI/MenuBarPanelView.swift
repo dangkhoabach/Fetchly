@@ -55,6 +55,7 @@ private struct MenuBarPanelContent: View {
                     .padding(.horizontal, 14)
                     .padding(.bottom, 8)
             }
+            TorrentUploadLine()
             Divider()
             downloads
             Divider()
@@ -134,6 +135,39 @@ private struct TotalSpeedChart: View {
                     try? await Task.sleep(for: .seconds(1))
                 }
             }
+    }
+}
+
+/// What the torrents send, and how many are seeding; nothing while no
+/// torrent is in the session.
+private struct TorrentUploadLine: View {
+    @State private var upload = 0
+    @State private var seeding = 0
+
+    var body: some View {
+        // A stack, unlike an empty group, is there while it shows nothing,
+        // so its task runs.
+        VStack(spacing: 0) {
+            if upload > 0 || seeding > 0 {
+                Text([
+                    t("queue.uploadSpeed", ["speed": DownloadProgress.formatBytes(Double(upload)) + "/s"]),
+                    seeding > 0 ? t("menubar.seeding", ["count": "\(seeding)"]) : nil,
+                ].compactMap { $0 }.joined(separator: " · "))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                upload = await AppServices.downloadManager.torrentUploadRate()
+                seeding = await AppServices.downloadManager.seedingTorrents().count
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 }
 

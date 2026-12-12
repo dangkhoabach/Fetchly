@@ -8,7 +8,8 @@ struct DownloadInspector: View {
     let download: Download?
     @State private var tab: Tab = .overview
 
-    enum Tab: Hashable { case overview, connections, log }
+    /// A torrent shows its peers as connections, and adds files and trackers.
+    enum Tab: Hashable { case overview, files, connections, trackers, log }
 
     var body: some View {
         Group {
@@ -35,8 +36,12 @@ private struct InspectorContent: View {
     @State private var segmentSpeeds: [Int: Double] = [:]
     @State private var history: [Double] = []
     @State private var log: [ActivityEntry] = []
+    /// A torrent's files, peers, trackers and pieces, once a second.
+    @State private var torrent: TorrentDetails?
+    @State private var showsOptions = false
 
     private var isRunning: Bool { download.status == .downloading || download.status == .finishing }
+    private var isTorrent: Bool { download.kind == .torrent }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -46,7 +51,13 @@ private struct InspectorContent: View {
                 .textSelection(.enabled)
             Picker(t("inspector.toggle"), selection: $tab) {
                 Text(t("inspector.overview")).tag(DownloadInspector.Tab.overview)
-                Text(t("inspector.connections")).tag(DownloadInspector.Tab.connections)
+                if isTorrent {
+                    Text(t("inspector.files")).tag(DownloadInspector.Tab.files)
+                }
+                Text(isTorrent ? t("inspector.peers") : t("inspector.connections")).tag(DownloadInspector.Tab.connections)
+                if isTorrent {
+                    Text(t("inspector.trackers")).tag(DownloadInspector.Tab.trackers)
+                }
                 Text(t("inspector.log")).tag(DownloadInspector.Tab.log)
             }
             .pickerStyle(.segmented)
@@ -55,7 +66,9 @@ private struct InspectorContent: View {
                 VStack(alignment: .leading, spacing: 14) {
                     switch tab {
                     case .overview: overview
-                    case .connections: connections
+                    case .files: torrentFiles
+                    case .connections: isTorrent ? AnyView(torrentPeers) : AnyView(connections)
+                    case .trackers: torrentTrackers
                     case .log: logList
                     }
                 }
@@ -63,6 +76,17 @@ private struct InspectorContent: View {
             }
         }
         .padding()
+        .onAppear {
+            // The tab a torrent left open, for a row that has none of it.
+            if !isTorrent, tab == .files || tab == .trackers { tab = .overview }
+        }
+        .sheet(isPresented: $showsOptions) { TorrentOptionsSheet(id: id) }
+        .task(id: isTorrent) {
+            while isTorrent, !Task.isCancelled {
+                torrent = await AppServices.downloadManager.torrentDetails(downloadId: id)
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
         .task(id: download.status) {
             request = try? AppServices.downloadRepo.request(id: id)
             log = (try? AppServices.downloadRepo.log(id: id)) ?? []
@@ -106,6 +130,12 @@ private struct InspectorContent: View {
 
     @ViewBuilder
     private var overview: some View {
+        if let pieces = torrent?.pieces, !pieces.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(t("inspector.pieceMap")).font(.caption).foregroundStyle(.secondary)
+                PieceMap(pieces: pieces)
+            }
+        }
         if let snapshot, let total = snapshot.totalBytes, total > 0, !snapshot.segments.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text(t("inspector.segmentMap")).font(.caption).foregroundStyle(.secondary)
@@ -137,6 +167,63 @@ private struct InspectorContent: View {
                 field(t("inspector.checksum"), checksum)
             }
             field(t("library.category"), OrganizationStore.shared.rules.category(of: download).label)
+            if let status = torrent?.status {
+                field(t("inspector.peers"), t("inspector.peersValue", ["peers": "\(status.peers)", "seeds": "\(status.seeds)"]))
+                field(t("inspector.uploaded"), t("inspector.uploadedValue", [
+                    "size": DownloadProgress.formatBytes(Double(status.allTimeUpload)),
+                    "ratio": status.ratioText,
+                ]))
+                field(t("inspector.pieces"), "\(status.piecesDone) / \(status.piecesTotal)")
+            }
+        }
+        if isTorrent {
+            Button(t("torrentOptions.open")) { showsOptions = true }
+        }
+    }
+
+    // MARK: - Torrent
+
+    @ViewBuilder
+    private var torrentFiles: some View {
+        if let torrent, !torrent.files.isEmpty {
+            if download.status != .completed {
+                Toggle(t("home.torrentSequential"), isOn: Binding(
+                    get: { request?.sequential ?? false },
+                    set: { on in
+                        request?.sequential = on
+                        Task { try? await AppServices.downloadManager.setTorrentSequential(downloadId: id, on) }
+                    }
+                ))
+                .help(t("home.torrentSequentialHint"))
+            }
+            TorrentFilesList(
+                id: id, details: torrent, folder: request?.outputDir ?? download.outputDir,
+                editable: download.status != .completed
+            )
+        } else {
+            Text(t("inspector.noFilesYet")).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var torrentPeers: some View {
+        if let torrent, torrent.status != nil {
+            if torrent.peers.isEmpty {
+                Text(t("inspector.noConnections")).foregroundStyle(.secondary)
+            } else {
+                TorrentPeersList(peers: torrent.peers)
+            }
+        } else {
+            Text(t("inspector.torrentNotRunning")).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var torrentTrackers: some View {
+        if let torrent, torrent.status != nil {
+            TorrentTrackersList(id: id, trackers: torrent.trackers)
+        } else {
+            Text(t("inspector.torrentNotRunning")).foregroundStyle(.secondary)
         }
     }
 
@@ -166,6 +253,11 @@ private struct InspectorContent: View {
     }
 
     private var sizeText: String? {
+        // A torrent's own count: its output may be a folder.
+        if isTorrent, download.status == .completed, let files = torrent?.files {
+            let wanted = files.filter { !$0.isPad && $0.priority > 0 }.reduce(Int64(0)) { $0 + $1.size }
+            return DownloadProgress.formatBytes(Double(wanted))
+        }
         if let snapshot, let written = snapshot.downloadedBytes {
             let done = DownloadProgress.formatBytes(Double(written))
             guard let total = snapshot.totalBytes else { return done }

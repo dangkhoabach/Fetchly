@@ -163,7 +163,7 @@ struct TorrentCard: View {
             }
             .toggleStyle(.checkbox)
             Spacer(minLength: 8)
-            Text(formatSize(file.size))
+            Text(DownloadProgress.formatBytes(Double(file.size)))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
             Picker(t("home.torrentPriority"), selection: priority) {

@@ -63,6 +63,7 @@ struct AboutInfo: Equatable {
 
 struct AboutView: View {
     private let info = AboutInfo(info: Bundle.main.infoDictionary ?? [:])
+    @State private var showsLicenses = false
     private var locale: Locale { Locale(identifier: LocalizationCenter.shared.locale.rawValue) }
 
     var body: some View {
@@ -90,14 +91,46 @@ struct AboutView: View {
             HStack(spacing: 18) {
                 Link(t("about.website"), destination: AboutWindow.website)
                 Link(destination: AboutWindow.source) { Text(verbatim: "GitHub") }
+                Button(t("about.licenses")) { showsLicenses = true }
+                    .buttonStyle(.link)
             }
             .padding(.top, 14)
         }
+        .sheet(isPresented: $showsLicenses) { LicensesView() }
         .font(.callout)
         .multilineTextAlignment(.center)
         .padding(.horizontal, 28)
         .padding(.top, 24)
         .padding(.bottom, 22)
         .frame(width: 320)
+    }
+}
+
+/// The notices of what the app is built with and bundles, which their
+/// licenses ask to travel with it. Shown as written, in English.
+private struct LicensesView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private static let notices = Bundle.main.url(forResource: "THIRD-PARTY-NOTICES", withExtension: "md")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Text(verbatim: Self.notices)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button(t("about.done")) { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 620, height: 480)
     }
 }
