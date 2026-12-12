@@ -1,13 +1,13 @@
 # Fetchly
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/downloads-dark.webp"><img src="docs/screenshots/downloads-light.webp" alt="The download list: three films downloading, the file in several bands at once, two waiting and one finished"></picture>
+![A film's link pasted into the Add sheet, then the file downloading on eight connections, each with its own band](docs/screenshots/add-and-download.webp)
 
 A native macOS download manager: files over HTTP and FTP on several connections at once,
 torrents, and video, audio or playlists through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 Every download sits in one list that the sidebar filters by state and by kind. It can also watch
 a channel, a playlist or a torrent feed and fetch new items as they appear.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/add-dark.webp"><img src="docs/screenshots/add-light.webp" alt="The Add sheet: a file link and three video links added at once"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/downloads-dark.webp"><img src="docs/screenshots/downloads-light.webp" alt="The download list: three films downloading, the file in several bands at once, two waiting and one finished"></picture>
 
 ## What it does
 
@@ -61,6 +61,8 @@ a channel, a playlist or a torrent feed and fetch new items as they appear.
   Spotlight.
 - Notifications, a menu bar panel with the downloads in progress, each with its bar, and those
   waiting, light and dark appearance, English and Vietnamese.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/add-dark.webp"><img src="docs/screenshots/add-light.webp" alt="The Add sheet: a file link and three video links added at once"></picture>
 
 ## Use it responsibly
 
