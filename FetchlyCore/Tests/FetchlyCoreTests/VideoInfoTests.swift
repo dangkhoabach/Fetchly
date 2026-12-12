@@ -36,6 +36,24 @@ struct VideoInfoTests {
         #expect(both.hasVideo && both.hasAudio)
     }
 
+    /// yt-dlp writes "none" for a track a format lacks and leaves the codec
+    /// out when it doesn't know, as for the files of a PeerTube site. Read
+    /// as "none", a 720p file with sound came out as a picture, and picking
+    /// it downloaded the best format instead.
+    @Test func anUnknownCodecCountsAsATrackExceptInAPicture() throws {
+        let json = """
+        {"id": "x", "title": "t", "formats": [
+            {"format_id": "720p", "ext": "mp4", "height": 720},
+            {"format_id": "photo", "ext": "jpg", "height": 1080},
+            {"format_id": "track", "ext": "m4a", "vcodec": "none"}
+        ]}
+        """
+        let formats = VideoInfo(try JSONDecoder().decode(YtDlpInfo.self, from: Data(json.utf8))).formats
+        #expect(formats[0].hasVideo && formats[0].hasAudio)
+        #expect(!formats[1].hasVideo && !formats[1].hasAudio)
+        #expect(!formats[2].hasVideo && formats[2].hasAudio)
+    }
+
     @Test func countsChaptersWithoutDecodingThem() throws {
         let json = """
         {"id": "x", "title": "chaptered", "chapters": [

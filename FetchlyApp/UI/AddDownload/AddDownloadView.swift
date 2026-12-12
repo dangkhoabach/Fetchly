@@ -501,12 +501,16 @@ struct AddDownloadView: View {
                     Spacer(minLength: 0)
                 }
 
-                if !videoFormats.isEmpty {
+                if !videoFormats.isEmpty, !audioFormats.isEmpty || info.chapterCount > 0 {
                     Divider()
-                    Toggle(isOn: Binding(get: { viewModel.audioOnly }, set: { viewModel.setAudioOnly($0) })) {
-                        Label(t("home.audioOnly"), systemImage: "music.note")
+                    // Only with an audio track to pick on its own: without
+                    // one the list would be empty and nothing could start.
+                    if !audioFormats.isEmpty {
+                        Toggle(isOn: Binding(get: { viewModel.audioOnly }, set: { viewModel.setAudioOnly($0) })) {
+                            Label(t("home.audioOnly"), systemImage: "music.note")
+                        }
+                        .toggleStyle(.switch)
                     }
-                    .toggleStyle(.switch)
 
                     // Only offered when the video actually has chapters —
                     // yt-dlp would simply produce nothing extra otherwise,
@@ -620,10 +624,10 @@ struct AddDownloadView: View {
         return format.ext.uppercased()
     }
 
+    /// The codec, or the file type when there is none or it isn't known.
     private func codecLabel(_ format: VideoFormat) -> String {
-        if format.hasVideo { return format.vcodec }
-        if format.hasAudio { return format.acodec }
-        return format.ext.uppercased()
+        let codec = format.hasVideo ? format.vcodec : format.hasAudio ? format.acodec : ""
+        return codec.isEmpty ? format.ext.uppercased() : codec
     }
 
     /// How many links the text stands for once ranges are expanded, with

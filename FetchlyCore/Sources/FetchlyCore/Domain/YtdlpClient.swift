@@ -200,7 +200,9 @@ public struct YtdlpClient: Sendable {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard trimmed.hasPrefix("WARNING:") else { return nil }
             let body = trimmed.dropFirst("WARNING:".count).trimmingCharacters(in: .whitespaces)
-            guard !body.isEmpty, seen.insert(body).inserted else { return nil }
+            // "Unknown codec …" is about yt-dlp's own codec table: the
+            // formats are listed all the same, so there is nothing to act on.
+            guard !body.isEmpty, !body.hasPrefix("Unknown codec "), seen.insert(body).inserted else { return nil }
             return body
         }
     }

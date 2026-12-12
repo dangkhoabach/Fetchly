@@ -44,16 +44,15 @@ public final class BrowserBridgeServer: @unchecked Sendable {
         guard fd >= 0 else { throw Failure.socket(errno) }
         // A socket file left by an earlier run would make bind fail.
         unlink(path)
-        // Created as 0600 rather than changed afterwards, so it is never
-        // open to anyone else, even for a moment.
-        let oldMask = umask(0o177)
         let bound = withUnsafePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        umask(oldMask)
-        guard bound == 0, listen(fd, 16) == 0 else {
+        // Made 0600 before listen: until then every connection is refused, so
+        // it is never open to anyone else. Not through umask, which is
+        // process-wide and would strip the folders other threads create.
+        guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 16) == 0 else {
             let error = errno
             close(fd)
             throw Failure.socket(error)

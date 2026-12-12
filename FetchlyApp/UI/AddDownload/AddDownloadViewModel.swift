@@ -211,6 +211,9 @@ final class AddDownloadViewModel {
             fetchWarnings = fetched.warnings
             fetchedUrl = trimmed
             try? urlHistoryRepo.upsert(url: trimmed, title: result.title)
+            // Without an audio track of its own the switch isn't shown, so
+            // it can't be left on from an earlier link.
+            if !result.formats.contains(where: { $0.hasAudio && !$0.hasVideo }) { audioOnly = false }
             selectedFormatId = defaultFormatId(for: result, audioOnly: audioOnly)
         } catch {
             // A cancelled fetch surfaces as the killed process's non-zero

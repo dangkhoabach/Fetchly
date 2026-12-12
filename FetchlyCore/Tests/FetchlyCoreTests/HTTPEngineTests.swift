@@ -332,6 +332,20 @@ struct HTTPEngineTests {
         #expect(leftovers().isEmpty)
     }
 
+    /// Some servers, download.blender.org behind its CDN among them, now and
+    /// then answer a range request with the whole file and the same ETag.
+    /// The file hasn't changed: the download goes on without starting over.
+    @Test func aWholeFileWithTheSameETagIsRetriedNotRestarted() async throws {
+        let server = try TestHTTPServer(body: TestHTTPServer.content(size: 4 << 20), behavior: .init(ignoreRangeFirst: 2))
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let h = try harness(url: server.url)
+        try await h.engine.start(h.job)
+        let path = try #require(completedPath(await outcome(of: h)))
+        #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(server.body))
+        #expect(server.requests.filter { $0.headers["range"] == "bytes=0-0" }.count == 1, "never probed again")
+        #expect(leftovers().isEmpty)
+    }
+
     @Test func cancelRemovesThePartFile() async throws {
         let server = try TestHTTPServer(body: TestHTTPServer.content(size: 4 << 20), behavior: .init(bytesPerSecond: 1 << 20))
         defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }

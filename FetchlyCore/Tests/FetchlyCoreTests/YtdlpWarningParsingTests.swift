@@ -46,6 +46,17 @@ struct YtdlpWarningParsingTests {
         #expect(!warnings[0].contains("WARNING:"))
     }
 
+    /// yt-dlp names a codec its own table doesn't know, seen on every
+    /// YouTube video in 2026.12.06; the formats are listed all the same, so
+    /// it tells the person nothing they can act on.
+    @Test func leavesOutUnknownCodecNotices() {
+        let warnings = YtdlpClient.parseWarnings([
+            "WARNING: Unknown codec iamf.001.001.Opus",
+            "WARNING: some formats may be missing",
+        ])
+        #expect(warnings == ["some formats may be missing"])
+    }
+
     @Test func failureMessagePrefersRealErrorsOverWarnings() {
         let message = YtdlpClient.failureMessage(from: [
             "WARNING: noise",

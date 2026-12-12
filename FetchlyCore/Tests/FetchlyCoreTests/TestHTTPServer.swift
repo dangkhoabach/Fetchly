@@ -29,6 +29,9 @@ final class TestHTTPServer: @unchecked Sendable {
         /// The first N range requests other than the one-byte probe get this
         /// status with no body.
         var failRanged: (count: Int, status: Int)?
+        /// The first N range requests other than the probe get the whole
+        /// file as 200, with the same validators, as some CDNs do now and then.
+        var ignoreRangeFirst = 0
         /// `/redirect` answers 302 to `/file`.
         var redirect = true
         /// Requests without this Basic `Authorization` get 401.
@@ -217,6 +220,7 @@ final class TestHTTPServer: @unchecked Sendable {
             if let ifRange = headers["if-range"], ifRange != behavior.etag, ifRange != behavior.lastModified {
                 range = nil
             }
+            if rangedIndex >= 0, rangedIndex < behavior.ignoreRangeFirst { range = nil }
         }
 
         let slice: Data

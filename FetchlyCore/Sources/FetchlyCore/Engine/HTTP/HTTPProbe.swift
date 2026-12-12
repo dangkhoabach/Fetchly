@@ -46,6 +46,7 @@ enum HTTPTransferError: Error, LocalizedError, Equatable {
     case status(Int)
     case notHTTP
     case changedOnServer
+    case ignoredRange
     case incomplete(expected: Int64, got: Int64)
     case checksumMismatch(algorithm: String, expected: String, got: String)
     case needsSignIn
@@ -58,6 +59,8 @@ enum HTTPTransferError: Error, LocalizedError, Equatable {
             return "The link didn't answer as a web server."
         case .changedOnServer:
             return "The file changed on the server while it was downloading."
+        case .ignoredRange:
+            return "The server kept sending the whole file instead of the part asked for."
         case .incomplete(let expected, let got):
             return "The download ended early: \(got) of \(expected) bytes."
         case .checksumMismatch(let algorithm, let expected, let got):

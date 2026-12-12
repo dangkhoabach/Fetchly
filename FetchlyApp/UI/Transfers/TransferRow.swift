@@ -159,10 +159,9 @@ struct TransferRow: View {
         return parts.joined(separator: ", ")
     }
 
-    /// Bytes or percent, speed, connections and time left, then a warning
-    /// for a file that would start over after a pause. A torrent shows its
-    /// peers and upload speed instead of connections.
-    @ViewBuilder
+    /// Bytes or percent, speed, connections, a warning for a file that would
+    /// start over after a pause, and time left. A torrent shows its peers and
+    /// upload speed instead of connections.
     private var details: some View {
         HStack(spacing: 12) {
             if let torrent, torrent.state == .checking || torrent.state == .metadata {
@@ -190,6 +189,14 @@ struct TransferRow: View {
                 // Every connection to this server is taken by other downloads.
                 Text(t("queue.waitingForServer"))
             }
+            // On this line, not under it: the list doesn't grow a row that
+            // is already shown, and this is known only once the server answers.
+            if snapshot?.canResume == false {
+                Label(t("queue.cantResume"), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                    .help(t("queue.cantResume"))
+            }
             Spacer()
             if let eta = progress?.eta.trimmingCharacters(in: .whitespaces), !eta.isEmpty {
                 Text(t("queue.eta", ["eta": eta]))
@@ -198,11 +205,6 @@ struct TransferRow: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .monospacedDigit()
-        if snapshot?.canResume == false {
-            Label(t("queue.cantResume"), systemImage: "exclamationmark.triangle")
-                .font(.caption)
-                .foregroundStyle(.orange)
-        }
     }
 
     /// A finished torrent still sharing: how much it sent.

@@ -482,9 +482,21 @@ final class HTTPTransfer: @unchecked Sendable {
                     return true
                 }
                 // A full reply to a ranged request with If-Range means the
-                // file is not the one being continued any more.
+                // file is not the one being continued any more, unless it
+                // carries the same validator: some servers ignore Range now
+                // and then, and the request is simply tried again.
                 if status == 200 {
-                    connection.failure = .changed
+                    let sent = ResumeValidator.ifRange(
+                        etag: http.value(forHTTPHeaderField: "ETag"),
+                        lastModified: http.value(forHTTPHeaderField: "Last-Modified")
+                    )
+                    if let ifRange, sent == ifRange {
+                        connection.failure = .retryable(
+                            retryAfter: retryAfter, message: HTTPTransferError.ignoredRange.localizedDescription, status: status
+                        )
+                    } else {
+                        connection.failure = .changed
+                    }
                     return false
                 }
             } else if (200..<300).contains(status) {

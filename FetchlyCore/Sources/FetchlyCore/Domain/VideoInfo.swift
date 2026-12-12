@@ -63,17 +63,22 @@ public struct VideoFormat: Sendable, Equatable, Identifiable {
     public let tbr: Double?
     public let formatNote: String?
 
+    /// Extensions of a photo post's formats, which have no tracks at all.
+    private static let pictureExtensions: Set<String> = ["jpg", "jpeg", "png", "webp", "gif", "heic", "avif"]
+
     init(_ format: YtDlpFormat) {
-        let vcodec = format.vcodec ?? "none"
-        let acodec = format.acodec ?? "none"
         self.formatId = format.formatId
         self.ext = format.ext ?? ""
         self.height = format.height
         self.fps = format.fps
-        self.hasVideo = vcodec != "none"
-        self.hasAudio = acodec != "none"
-        self.vcodec = vcodec
-        self.acodec = acodec
+        // yt-dlp writes "none" for a missing track and leaves the codec out
+        // when it doesn't know. An unknown one is taken as there, as yt-dlp's
+        // own "best" does, except in a picture. An unknown codec reads as "".
+        let isPicture = Self.pictureExtensions.contains(ext.lowercased())
+        self.hasVideo = format.vcodec.map { $0 != "none" } ?? !isPicture
+        self.hasAudio = format.acodec.map { $0 != "none" } ?? !isPicture
+        self.vcodec = format.vcodec ?? ""
+        self.acodec = format.acodec ?? ""
         self.filesize = format.filesize ?? format.filesizeApprox
         self.tbr = format.tbr
         self.formatNote = format.formatNote

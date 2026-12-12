@@ -143,7 +143,8 @@ struct TransfersView: View {
     private var list: some View {
         let rows = viewModel.rows(for: section)
         if rows.isEmpty {
-            emptyState
+            // Takes the height the list would, so the status bar stays at the bottom.
+            emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             // A real `List` so rows get the system's selection, hover and
             // separators, and the Liquid Glass material on macOS 26.
