@@ -9,9 +9,11 @@ public enum NativeHostManifests {
     public static let hostName = "com.dangkhoabach.fetchly"
 
     /// The Chromium extension's ids: the one from the public key in the
-    /// manifest of the zip on GitHub, then the one Microsoft Edge Add-ons
-    /// gave the extension it lists.
-    public static let chromiumExtensionIDs = ["iledmjjdlljklagiimpblmngkfloeobo", "ckcdgolpmgmjinbhijdailkaafnaflom"]
+    /// manifest of the zip on GitHub, then the ones Microsoft Edge Add-ons
+    /// and the Chrome Web Store gave the extension they list.
+    public static let chromiumExtensionIDs = [
+        "iledmjjdlljklagiimpblmngkfloeobo", "ckcdgolpmgmjinbhijdailkaafnaflom", "dlleneppfgpglhnakgppjhchljnpndie",
+    ]
     public static let firefoxExtensionID = "fetchly@dangkhoabach.vn"
 
     public struct Browser: Identifiable, Equatable, Sendable {

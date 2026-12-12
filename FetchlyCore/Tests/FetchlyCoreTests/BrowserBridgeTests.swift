@@ -106,6 +106,7 @@ struct BrowserBridgeTests {
         #expect(edge?["path"] as? String == "/Apps/Fetchly.app/Contents/Helpers/fetchly-host")
         #expect(edge?["allowed_origins"] as? [String] == [
             "chrome-extension://iledmjjdlljklagiimpblmngkfloeobo/", "chrome-extension://ckcdgolpmgmjinbhijdailkaafnaflom/",
+            "chrome-extension://dlleneppfgpglhnakgppjhchljnpndie/",
         ])
         let firefox = try JSONSerialization.jsonObject(with: Data(contentsOf: support.appendingPathComponent(
             "Mozilla/NativeMessagingHosts/com.dangkhoabach.fetchly.json"
