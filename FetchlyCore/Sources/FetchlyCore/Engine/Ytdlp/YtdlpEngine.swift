@@ -214,15 +214,12 @@ public actor YtdlpEngine: DownloadEngine {
             args.append(rateLimit)
         }
 
-        // No `--sponsorblock-remove` here on purpose: it needs ffprobe, which
-        // this app doesn't bundle, so it failed every download it was enabled
-        // for — yt-dlp exits non-zero during post-processing, which marks the
-        // row failed and deletes the temp dir, throwing away a file that had
-        // already downloaded successfully. Bundling ffprobe would fix it at
-        // the cost of ~77 MB (roughly doubling the DMG) for a feature that
-        // only does anything on videos someone has already marked up in the
-        // SponsorBlock database — overwhelmingly long-form English content,
-        // and essentially never music videos.
+        // No `--sponsorblock-remove`: it was dropped when ffprobe wasn't
+        // bundled, as it failed every download it was enabled for — yt-dlp
+        // exits non-zero during post-processing, which marks the row failed
+        // and deletes the temp dir. ffprobe is bundled now, so it could come
+        // back as an option; it only does anything on videos someone has
+        // already marked up in the SponsorBlock database.
         //
         // Each chapter becomes its own file. The `chapter:` output template
         // must be set explicitly: yt-dlp's built-in one carries no directory,

@@ -144,24 +144,28 @@ a rebuild, and check that the SHA-256 GitHub shows for each asset matches. Older
 no GitHub release. Sparkle keeps reading the appcast on `updates.dangkhoabach.vn`; the
 GitHub release is for people who find the app through the repository.
 
-## Sidecar binaries (yt-dlp, ffmpeg)
+## Sidecar binaries (yt-dlp, ffmpeg, Deno)
 
-Same seed binaries as the old Tauri build (bundled as-is, not
-rebuilt): the "Bundle yt-dlp/ffmpeg sidecar binaries" build phase on the
-app target copies
-`vendor/binaries/yt-dlp-aarch64-apple-darwin` and
-`ffmpeg-x86_64-apple-darwin` into `Contents/Resources/bin/` at build time.
-`scripts/release.sh` runs `scripts/fetch-sidecars.sh` automatically if
-`vendor/binaries/` is empty — ffmpeg has no self-update path, so a release
-built without real binaries checked out ships without a working ffmpeg
-(yt-dlp self-updates on first launch via `YtdlpUpdater`, so it's less
-critical there).
+The "Bundle yt-dlp/ffmpeg sidecar binaries" build phase on the app target
+copies `vendor/binaries/yt-dlp-aarch64-apple-darwin`, `ffmpeg`, `ffprobe` and `deno`
+into `Contents/Resources/bin/` at build time. `scripts/release.sh` runs
+`scripts/fetch-sidecars.sh` automatically if any of them is missing — ffmpeg
+and Deno have no self-update path, so a release built without them ships
+without a working ffmpeg or YouTube support (yt-dlp self-updates on first
+launch via `YtdlpUpdater`, so it's less critical there).
 
-Both binaries are checksum-verified: yt-dlp against the `SHA2-256SUMS` file
-published with its release, ffmpeg against the version and SHA-256 pinned in
-`scripts/sidecar-pins.sh` (evermeet.cx publishes only GPG signatures, no
-checksum file, so the pin is kept here). `release.sh` re-checks the ffmpeg
-already on disk against that same pin before building and refuses to
-continue on a mismatch — so a binary that never went through
-`fetch-sidecars.sh` can't end up in a DMG. To move to a newer ffmpeg, follow
-the bump note at the top of `sidecar-pins.sh`.
+- yt-dlp is checked against the `SHA2-256SUMS` file published with its
+  release.
+- Deno's two zips (arm64, x86_64) are checked against the SHA-256 pinned in
+  `scripts/sidecar-pins.sh` and joined into one file. `release.sh` checks that
+  the file on disk holds both chips and the pinned version.
+- ffmpeg and ffprobe are built from source by `scripts/build-ffmpeg.sh`, LGPL only, from
+  tarballs pinned by SHA-256 in `sidecar-pins.sh` (FFmpeg, LAME, dav1d, and the
+  build-only tools NASM, Meson, Ninja and pkgconf). The first build takes about
+  five minutes; it runs again only when the pins or the script change.
+  `release.sh` runs it every time, then checks that each binary holds both chips
+  and the pinned version and was configured without GPL or nonfree parts.
+
+Each per-chip DMG thins Deno, ffmpeg and ffprobe with the app; yt-dlp is copied as it
+is, since its PyInstaller payload sits past its Mach-O slices. To move to a
+newer ffmpeg or Deno, follow the notes in `sidecar-pins.sh`.

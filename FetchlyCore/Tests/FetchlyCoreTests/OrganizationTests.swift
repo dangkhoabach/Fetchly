@@ -187,22 +187,47 @@ struct PostProcessorTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["broken.zip"])
     }
 
-    /// Needs an ffmpeg; the app ships one, the test machine may not.
-    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/ffmpeg")))
-    func convertsBesideTheOriginal() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
+    /// The ffmpeg the app ships, built by scripts/build-ffmpeg.sh; a fresh
+    /// clone has none until then.
+    private static let bundledFFmpeg = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("vendor/binaries/ffmpeg")
+    private static let hasFFmpeg = FileManager.default.isExecutableFile(atPath: bundledFFmpeg.path)
+
+    private func makeClip(_ name: String) throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let ffmpeg = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
-        let tone = folder.appendingPathComponent("tone.wav")
+        let clip = folder.appendingPathComponent(name)
         let make = Process()
-        make.executableURL = ffmpeg
-        make.arguments = ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", tone.path]
+        make.executableURL = Self.bundledFFmpeg
+        make.arguments = [
+            "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:v", "ffv1", "-c:a", "pcm_s16le", clip.path,
+        ]
         try make.run()
         make.waitUntilExit()
+        return clip
+    }
 
-        let output = try await PostProcessor.convert(tone.path, to: .m4a, ffmpeg: ffmpeg)
-        #expect(output.lastPathComponent == "tone.m4a")
-        #expect(FileManager.default.fileExists(atPath: tone.path), "the original stays")
+    @Test(.enabled(if: hasFFmpeg))
+    func convertsBesideTheOriginal() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clip = try makeClip("clip.mkv")
+
+        let output = try await PostProcessor.convert(clip.path, to: .m4a, ffmpeg: Self.bundledFFmpeg)
+        #expect(output.lastPathComponent == "clip.m4a")
+        #expect(FileManager.default.fileExists(atPath: clip.path), "the original stays")
+        #expect((try FileManager.default.attributesOfItem(atPath: output.path)[.size] as? Int ?? 0) > 1000)
+    }
+
+    /// Every preset works with the ffmpeg the app ships, which has no GPL
+    /// encoders: H.264 comes from VideoToolbox, MP3 from LAME.
+    @Test(.enabled(if: hasFFmpeg), arguments: [ConvertPreset.mp4, .mp3, .m4a])
+    func everyPresetWorksWithTheBundledFFmpeg(_ preset: ConvertPreset) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clip = try makeClip("clip.mkv")
+
+        let output = try await PostProcessor.convert(clip.path, to: preset, ffmpeg: Self.bundledFFmpeg)
+        #expect(output.pathExtension == preset.rawValue)
         #expect((try FileManager.default.attributesOfItem(atPath: output.path)[.size] as? Int ?? 0) > 1000)
     }
 }

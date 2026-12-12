@@ -103,10 +103,12 @@ and updates, and moves itself from `MediaCatch.app` to `Fetchly.app` the first t
 - FTP and FTPS go through the libcurl that comes with macOS, behind a small C wrapper
   (`CCurlShim`). FTPS uses TLS 1.2: many servers want the data connection to resume the TLS
   session of the control connection, which the system's TLS library does not do over TLS 1.3.
-- yt-dlp and ffmpeg are bundled in `Contents/Resources/bin`. See
-  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses: yt-dlp is public domain
-  (Unlicense), the bundled ffmpeg build is GPL v3 and the notice carries the offer of its
-  source. The same notices, with those of the torrent engine, are in the app under
+- yt-dlp, ffmpeg, ffprobe and Deno are bundled in `Contents/Resources/bin`; Deno is the JavaScript
+  runtime yt-dlp needs for YouTube, found on the PATH the app sets, so nothing has to be
+  installed. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses: yt-dlp is
+  public domain (Unlicense), Deno is MIT, ffmpeg is built from source as LGPL only
+  (`scripts/build-ffmpeg.sh`; H.264 through the Mac's VideoToolbox) and the notice carries the
+  offer of its source. The same notices, with those of the torrent engine, are in the app under
   **About Fetchly → Licenses**.
 
 The first version was built with Tauri and React; it was rewritten in Swift in 2026 and reads
@@ -117,7 +119,7 @@ the same database, so the upgrade kept the whole library.
 Requirements: Xcode 26 or later.
 
 ```zsh
-./scripts/fetch-sidecars.sh     # once: downloads yt-dlp and a pinned ffmpeg, checked by SHA-256
+./scripts/fetch-sidecars.sh     # once: downloads yt-dlp and Deno, builds ffmpeg, about five minutes
 ./scripts/build-libtorrent.sh   # once: builds the torrent engine from pinned sources, about two minutes
 open Fetchly.xcodeproj
 ```
@@ -155,6 +157,6 @@ merged.
 
 ## License
 
-[MIT](LICENSE) for the source code. The bundled yt-dlp and ffmpeg keep their own licenses
+[MIT](LICENSE) for the source code. The bundled yt-dlp, ffmpeg and Deno keep their own licenses
 (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). The Fetchly name, app icon and logo
 are not covered by the license; use your own for a fork.

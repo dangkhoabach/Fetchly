@@ -8,6 +8,12 @@ import FetchlyCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         LegacyBundleName.moveIfNeeded()
+        // yt-dlp needs a JavaScript runtime for YouTube and looks for Deno on
+        // the PATH: the one bundled with the app comes first, before any
+        // yt-dlp starts.
+        if let bin = Bundle.main.resourceURL?.appendingPathComponent("bin").path {
+            setenv("PATH", bin + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"), 1)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

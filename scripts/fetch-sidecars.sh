@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches the yt-dlp and ffmpeg binaries bundled into the app's
+# Fetches yt-dlp and Deno and builds ffmpeg and ffprobe, the tools bundled into the app's
 # Contents/Resources/bin (vendor/binaries/). Not committed to git (see
 # .gitignore) since they're large and change with every release — yt-dlp
 # also self-updates its own copy at runtime, this is only the
@@ -38,52 +38,33 @@ cp vendor/binaries/yt-dlp-aarch64-apple-darwin vendor/binaries/yt-dlp-x86_64-app
 chmod +x vendor/binaries/yt-dlp-aarch64-apple-darwin vendor/binaries/yt-dlp-x86_64-apple-darwin
 echo "  yt-dlp: $(vendor/binaries/yt-dlp-aarch64-apple-darwin --version)"
 
-# evermeet.cx only publishes x86_64 builds (see ../THIRD-PARTY-NOTICES.md for
-# why) — it runs fine under Rosetta 2 on Apple Silicon, same binary for both
-# target-triple names.
-# Pinned version + checksum (scripts/sidecar-pins.sh), rather than "whatever
-# /info/ffmpeg/release points at today". This binary is bundled into every
-# build, so an unverified download would ship straight to users — the same
-# reason yt-dlp is checksummed above.
-#
-# Why a hardcoded hash and not a published checksum file: evermeet.cx publishes
-# only a GPG signature per file (no SHA sums), and verifying that would need
-# gnupg plus key-trust management on every release machine. Pinning gives the
-# same tamper-detection with no extra tooling, and matches how release.sh
-# already pins Sparkle. Old versions stay downloadable at their versioned URLs
-# (checked back to 6.0), so pinning doesn't rot the moment a new one lands.
 # shellcheck source=sidecar-pins.sh
 source "$(dirname "$0")/sidecar-pins.sh"
 
-echo "Downloading static ffmpeg $FFMPEG_VERSION (evermeet.cx, x86_64 — runs via Rosetta on Apple Silicon)..."
-curl -fL -o /tmp/ffmpeg-sidecar.zip "https://evermeet.cx/ffmpeg/ffmpeg-$FFMPEG_VERSION.zip"
+# ffmpeg is built from pinned sources rather than downloaded: no one publishes
+# an LGPL build for both chips. Skipped when the pins haven't changed.
+echo "Building ffmpeg and ffprobe $FFMPEG_VERSION (arm64 and x86_64)..."
+./scripts/build-ffmpeg.sh
 
-echo "Verifying ffmpeg checksum..."
-ACTUAL_FFMPEG_SHA=$(shasum -a 256 /tmp/ffmpeg-sidecar.zip | awk '{print $1}')
-if [ "$FFMPEG_ZIP_SHA256" != "$ACTUAL_FFMPEG_SHA" ]; then
-  echo "Error: ffmpeg checksum mismatch for $FFMPEG_VERSION" >&2
-  echo "  expected $FFMPEG_ZIP_SHA256" >&2
-  echo "  got      $ACTUAL_FFMPEG_SHA" >&2
-  rm -f /tmp/ffmpeg-sidecar.zip
-  exit 1
-fi
-
-unzip -o /tmp/ffmpeg-sidecar.zip -d /tmp/ffmpeg-sidecar-extract
-
-# The zip hash already proves the download is genuine; this second check is
-# what release.sh repeats against the file on disk, so pin it here too and
-# fail early if the two constants ever disagree.
-ACTUAL_FFMPEG_BINARY_SHA=$(shasum -a 256 /tmp/ffmpeg-sidecar-extract/ffmpeg | awk '{print $1}')
-if [ "$FFMPEG_BINARY_SHA256" != "$ACTUAL_FFMPEG_BINARY_SHA" ]; then
-  echo "Error: extracted ffmpeg binary doesn't match FFMPEG_BINARY_SHA256 in scripts/sidecar-pins.sh" >&2
-  echo "  expected $FFMPEG_BINARY_SHA256" >&2
-  echo "  got      $ACTUAL_FFMPEG_BINARY_SHA" >&2
-  rm -rf /tmp/ffmpeg-sidecar.zip /tmp/ffmpeg-sidecar-extract
-  exit 1
-fi
-
-cp /tmp/ffmpeg-sidecar-extract/ffmpeg vendor/binaries/ffmpeg-aarch64-apple-darwin
-cp /tmp/ffmpeg-sidecar-extract/ffmpeg vendor/binaries/ffmpeg-x86_64-apple-darwin
-chmod +x vendor/binaries/ffmpeg-aarch64-apple-darwin vendor/binaries/ffmpeg-x86_64-apple-darwin
-rm -rf /tmp/ffmpeg-sidecar.zip /tmp/ffmpeg-sidecar-extract
-echo "  ffmpeg: $(vendor/binaries/ffmpeg-x86_64-apple-darwin -version | head -1)"
+# Deno: yt-dlp needs a JavaScript runtime for YouTube, and without one some formats are missing.
+# Both chips' builds are joined into one file; release.sh thins it with the rest of the app.
+echo "Downloading Deno $DENO_VERSION (arm64 and x86_64)..."
+rm -rf /tmp/deno-sidecar && mkdir -p /tmp/deno-sidecar
+for arch in aarch64:"$DENO_ARM64_ZIP_SHA256" x86_64:"$DENO_X86_64_ZIP_SHA256"; do
+  name=${arch%%:*}
+  expected=${arch#*:}
+  curl -fL -o "/tmp/deno-sidecar/$name.zip" \
+    "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-$name-apple-darwin.zip"
+  actual=$(shasum -a 256 "/tmp/deno-sidecar/$name.zip" | awk '{print $1}')
+  if [ "$expected" != "$actual" ]; then
+    echo "Error: Deno checksum mismatch for $name (expected $expected, got $actual)" >&2
+    rm -rf /tmp/deno-sidecar
+    exit 1
+  fi
+  mkdir -p "/tmp/deno-sidecar/$name"
+  ditto -x -k "/tmp/deno-sidecar/$name.zip" "/tmp/deno-sidecar/$name"
+done
+lipo -create /tmp/deno-sidecar/aarch64/deno /tmp/deno-sidecar/x86_64/deno -output vendor/binaries/deno
+chmod +x vendor/binaries/deno
+rm -rf /tmp/deno-sidecar
+echo "  deno: $(vendor/binaries/deno --version | head -1)"

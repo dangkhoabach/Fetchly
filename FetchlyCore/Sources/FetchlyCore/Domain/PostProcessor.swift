@@ -50,7 +50,7 @@ public enum PostProcessor {
         )
         let codec: [String]
         switch preset {
-        case .mp4: codec = ["-c:v", "libx264", "-crf", "20", "-preset", "medium", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
+        case .mp4: codec = ["-c:v", "h264_videotoolbox"] + videoQuality + ["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]
         case .mp3: codec = ["-vn", "-c:a", "libmp3lame", "-q:a", "2"]
         case .m4a: codec = ["-vn", "-c:a", "aac", "-b:a", "192k"]
         }
@@ -61,6 +61,17 @@ public enum PostProcessor {
             throw error
         }
         return output
+    }
+
+    /// H.264 is encoded by the Mac's own VideoToolbox, as the bundled ffmpeg
+    /// has no GPL encoder. Apple silicon's encoder takes a quality; Intel's
+    /// only a bit rate. The app and its ffmpeg are always the same chip.
+    private static var videoQuality: [String] {
+        #if arch(arm64)
+        ["-q:v", "65"]
+        #else
+        ["-b:v", "8M"]
+        #endif
     }
 
     public static func runShortcut(

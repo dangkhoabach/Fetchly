@@ -32,26 +32,37 @@ SPARKLE_TOOLS_DIR=".sparkle-tools"
 
 command -v create-dmg >/dev/null || { echo "Error: create-dmg not found. Run: brew install create-dmg" >&2; exit 1; }
 
-if [ ! -f vendor/binaries/yt-dlp-aarch64-apple-darwin ] || [ ! -f vendor/binaries/ffmpeg-x86_64-apple-darwin ]; then
-  echo "==> Fetching yt-dlp/ffmpeg sidecar binaries"
+if [ ! -f vendor/binaries/yt-dlp-aarch64-apple-darwin ] || [ ! -f vendor/binaries/ffmpeg ] ||
+  [ ! -f vendor/binaries/ffprobe ] || [ ! -f vendor/binaries/deno ]; then
+  echo "==> Fetching yt-dlp/ffmpeg/Deno sidecar binaries"
   ./scripts/fetch-sidecars.sh
 fi
 
-# fetch-sidecars.sh verifies what it downloads, but it only runs when the
+# fetch-sidecars.sh verifies what it fetches, but it only runs when the
 # files are missing — a binary already sitting in vendor/binaries (from an
-# older, unverified fetch, or from anywhere at all) would otherwise be bundled
-# as-is. Check it against the same pin before it goes into a release.
+# older fetch, or from anywhere at all) would otherwise be bundled as-is.
+# Check it against the same pins before it goes into a release.
 # shellcheck source=sidecar-pins.sh
 source ./scripts/sidecar-pins.sh
-echo "==> Verifying bundled ffmpeg against scripts/sidecar-pins.sh"
-ACTUAL_FFMPEG_BINARY_SHA=$(shasum -a 256 vendor/binaries/ffmpeg-x86_64-apple-darwin | awk '{print $1}')
-if [ "$FFMPEG_BINARY_SHA256" != "$ACTUAL_FFMPEG_BINARY_SHA" ]; then
-  echo "Error: vendor/binaries/ffmpeg-x86_64-apple-darwin is not the pinned ffmpeg $FFMPEG_VERSION" >&2
-  echo "  expected $FFMPEG_BINARY_SHA256" >&2
-  echo "  got      $ACTUAL_FFMPEG_BINARY_SHA" >&2
+# Builds ffmpeg and ffprobe again when the pins or the build script changed, else nothing.
+./scripts/build-ffmpeg.sh
+echo "==> Checking bundled ffmpeg and ffprobe"
+for tool in ffmpeg ffprobe; do
+  lipo -verify_arch "vendor/binaries/$tool" arm64 x86_64 &&
+    [ "$("vendor/binaries/$tool" -version | head -1 | awk '{print $3}')" = "$FFMPEG_VERSION" ] &&
+    ! "vendor/binaries/$tool" -hide_banner -buildconf | grep -qE -- '--enable-(gpl|nonfree)' || {
+    echo "Error: vendor/binaries/$tool is not an LGPL $tool $FFMPEG_VERSION for both chips." >&2
+    echo "Delete it and re-run scripts/fetch-sidecars.sh to build it again." >&2
+    exit 1
+  }
+done
+echo "==> Checking bundled Deno"
+lipo -verify_arch vendor/binaries/deno arm64 x86_64 &&
+  [ "$(vendor/binaries/deno --version | head -1 | awk '{print $2}')" = "$DENO_VERSION" ] || {
+  echo "Error: vendor/binaries/deno is not Deno $DENO_VERSION for both chips." >&2
   echo "Re-run scripts/fetch-sidecars.sh to replace it with a verified copy." >&2
   exit 1
-fi
+}
 
 echo "==> Testing FetchlyCore"
 (cd FetchlyCore && swift test)
@@ -161,17 +172,17 @@ echo "    architectures: $ARCHS_BUILT"
 # half the download, and goes up as its own platform at admin.dangkhoabach.vn, "macOS (Apple
 # Silicon)" and "macOS (Intel)". The appcast offers each Mac its own, so the copies already
 # installed keep updating. ditto --arch thins every Mach-O in the bundle; each slice carries its
-# own signature, so nothing is re-signed, which the checks below confirm.
+# own signature. Deno, ffmpeg and ffprobe, thinned too, are sealed resources, so the app is signed again,
+# ad hoc as before and with the same entitlements, which the checks below confirm.
 thin_app() {
   local arch=$1
   THIN_PATH="$BUILD_DIR/thin-$arch/$APP_NAME.app"
   mkdir -p "$(dirname "$THIN_PATH")"
   ditto --arch "$arch" "$APP_PATH" "$THIN_PATH"
-  # yt-dlp and ffmpeg stay as fetched: ffmpeg is Intel only (Rosetta runs it on Apple silicon),
-  # and yt-dlp's PyInstaller payload sits past its Mach-O slices, so thinning would cut it off.
-  # They are resources, sealed by content, so the app's signature still holds.
-  rm -rf "$THIN_PATH/Contents/Resources/bin"
-  ditto "$APP_PATH/Contents/Resources/bin" "$THIN_PATH/Contents/Resources/bin"
+  # yt-dlp stays as fetched: its PyInstaller payload sits past its Mach-O slices, so thinning
+  # would cut it off.
+  ditto "$APP_PATH/Contents/Resources/bin/yt-dlp" "$THIN_PATH/Contents/Resources/bin/yt-dlp"
+  codesign --force --sign - --preserve-metadata=entitlements,requirements,flags "$THIN_PATH"
   # ditto leaves out a file that has no slice for the arch rather than copying it as it is.
   diff <(cd "$APP_PATH" && find . | sort) <(cd "$THIN_PATH" && find . | sort) >/dev/null || {
     echo "Error: the $arch build is missing files the universal one has." >&2

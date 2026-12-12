@@ -12,28 +12,82 @@ this repo's own source), and links the torrent engine listed after them.
 
 ## ffmpeg
 
-- Build source: https://evermeet.cx/ffmpeg/ (static macOS binary, x86_64 —
-  evermeet.cx does not publish arm64 builds; runs via Rosetta 2 on Apple
-  Silicon)
-- Pinned version: **9.0.1**, fetched from its versioned URL and checked against
-  a SHA-256 recorded in `scripts/fetch-sidecars.sh`, so the bundled binary is
-  always a known, reproducible build rather than whatever was current that day
-- Upstream project: https://ffmpeg.org/
-- **License: GPL v3** (this specific build is compiled with `--enable-gpl
-  --enable-version3` and includes GPL-licensed components such as libx264/libx265)
+ffmpeg and ffprobe, from the same build.
 
-Because this build is GPL-licensed, redistributing it requires making the
-corresponding source available. FFmpeg's source is public
-(https://ffmpeg.org/download.html, https://git.ffmpeg.org/ffmpeg.git) and
-evermeet.cx documents the exact build configuration used for each release at
-https://evermeet.cx/ffmpeg/ — this notice serves as the required offer of
-source access for the exact ffmpeg binary bundled with this app.
+- Source: https://ffmpeg.org/ (https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz)
+- Pinned version: **9.1**, built unmodified for arm64 and x86_64 by
+  `scripts/build-ffmpeg.sh` from the source tarballs pinned by SHA-256 in
+  `scripts/sidecar-pins.sh`. Running that script rebuilds the same binary.
+- **License: LGPL v2.1 or later** (https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).
+  Built without `--enable-gpl` and without nonfree parts; `ffmpeg -buildconf`
+  shows the exact configuration.
 
-**If Fetchly is ever distributed as closed-source or under a
-non-GPL-compatible license, this ffmpeg dependency needs to either be
-swapped for an LGPL-only build (drop `--enable-gpl`/`--enable-version3`
-components like libx264) or be re-evaluated with legal advice before
-release.**
+Linked into it:
+
+- **LAME 4.1**, the MP3 encoder: https://lame.sourceforge.io/, LGPL v2 or later
+  (https://www.gnu.org/licenses/old-licenses/lgpl-2.0.html).
+- **dav1d 1.5.5**, the AV1 decoder: https://code.videolan.org/videolan/dav1d,
+  BSD 2-Clause, below.
+
+The source of all three is at the addresses above and in `scripts/sidecar-pins.sh`,
+and this repository holds the script that builds them. This notice is the offer of
+that source for the ffmpeg and ffprobe bundled with this app.
+
+```
+Copyright © 2018-2025, VideoLAN and dav1d authors
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## Deno
+
+- Source: https://github.com/denoland/deno
+- Pinned version: **2.9.9**, the arm64 and x86_64 builds from the release, checked against the
+  SHA-256 recorded in `scripts/sidecar-pins.sh`. yt-dlp runs it for YouTube.
+- License: MIT, below.
+
+```
+MIT License
+
+Copyright 2018-2026 the Deno authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
 
 ## Torrent engine
 
