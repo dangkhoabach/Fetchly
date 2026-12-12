@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Fetchly</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="page">
+  <h1 data-i18n="linksTitle"></h1>
+  <p id="page" class="muted"></p>
+  <div class="filters">
+    <select id="kind">
+      <option value="all" data-i18n="kindAll"></option>
+      <option value="archive" data-i18n="kindArchive"></option>
+      <option value="video" data-i18n="kindVideo"></option>
+      <option value="audio" data-i18n="kindAudio"></option>
+      <option value="image" data-i18n="kindImage"></option>
+      <option value="document" data-i18n="kindDocument"></option>
+      <option value="program" data-i18n="kindProgram"></option>
+    </select>
+    <input id="pattern" type="search" data-i18n-title="patternHint">
+    <label class="row"><input type="checkbox" id="all" checked> <span data-i18n="selectAll"></span></label>
+  </div>
+  <ul id="links" class="links"></ul>
+  <p id="error" class="error" hidden></p>
+  <button id="send" class="primary"></button>
+  <script type="module" src="links.js"></script>
+</body>
+</html>

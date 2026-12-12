@@ -49,7 +49,7 @@ public enum IncomingLinks {
     }
 
     /// The link itself when it is http(s) with a host.
-    private static func webLink(_ text: String) -> String? {
+    static func webLink(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
               ["http", "https"].contains(components.scheme?.lowercased() ?? ""),

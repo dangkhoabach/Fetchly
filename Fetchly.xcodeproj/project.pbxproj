@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AF8D54FB8DA7C3B41784A7CE /* BrowserSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A4456897D1E496A7997236E /* BrowserSettings.swift */; };
+		E629636FF33D5FD5D5332C80 /* BrowserBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FDB0F75A2B0CDA388E718A0 /* BrowserBridge.swift */; };
+		7F6C2D886EF7A1F944EEF517 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1BDD3581CEE003AC5556961 /* main.swift */; };
+		9B025125978056066DD71373 /* SharedLocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EEB79A132ACD9A3A6324A59 /* SharedLocations.swift */; };
+		2076A0779C99531077CA3953 /* SharedLocations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EEB79A132ACD9A3A6324A59 /* SharedLocations.swift */; };
+		C75022332A25E809FCBF4E8F /* fetchly-host in Embed Helpers */ = {isa = PBXBuildFile; fileRef = 0AAB975AEECBDC23DD1864F6 /* fetchly-host */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		D33F9EA332DC6E3AFCA6DACF /* DownloadCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 140ACD369910C72DA4C6D463 /* DownloadCommands.swift */; };
 		3FE39A1E95D2518E5B767B63 /* FetchlyIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CDC94B817FAD30E9FF400B8 /* FetchlyIntents.swift */; };
 		87D846EA21E847C3B8E7783E /* LinkStarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39CBC202BF2575E8AEEF14C1 /* LinkStarter.swift */; };
@@ -62,7 +68,36 @@
 		FFCEEA9708058A27D5E1213A /* QueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B64372E6A8DD3A00936EC016 /* QueueView.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		6EEF762E263604895CC83513 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F5191D8C588B79484A3BBBCA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B3D17616C629BB84886E1F81;
+			remoteInfo = FetchlyHost;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		372E63E811923E4AF4A63F22 /* Embed Helpers */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
+			files = (
+				C75022332A25E809FCBF4E8F /* fetchly-host in Embed Helpers */,
+			);
+			name = "Embed Helpers";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		0A4456897D1E496A7997236E /* BrowserSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserSettings.swift; sourceTree = "<group>"; };
+		8FDB0F75A2B0CDA388E718A0 /* BrowserBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserBridge.swift; sourceTree = "<group>"; };
+		D1BDD3581CEE003AC5556961 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		1EEB79A132ACD9A3A6324A59 /* SharedLocations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedLocations.swift; sourceTree = "<group>"; };
+		0AAB975AEECBDC23DD1864F6 /* fetchly-host */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "fetchly-host"; sourceTree = BUILT_PRODUCTS_DIR; };
 		140ACD369910C72DA4C6D463 /* DownloadCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadCommands.swift; sourceTree = "<group>"; };
 		0CDC94B817FAD30E9FF400B8 /* FetchlyIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FetchlyIntents.swift; sourceTree = "<group>"; };
 		39CBC202BF2575E8AEEF14C1 /* LinkStarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkStarter.swift; sourceTree = "<group>"; };
@@ -121,6 +156,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		9C187F5E235DA671B2FC5167 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9D133A7ED3F3B51F4758F922 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -133,6 +175,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2CF58B17B8B4BDEBCF4B62A9 /* FetchlyHost */ = {
+			isa = PBXGroup;
+			children = (
+				D1BDD3581CEE003AC5556961 /* main.swift */,
+				1EEB79A132ACD9A3A6324A59 /* SharedLocations.swift */,
+			);
+			path = FetchlyHost;
+			sourceTree = "<group>";
+		};
 		0B5DAC29587E8D18439A566F /* Notifications */ = {
 			isa = PBXGroup;
 			children = (
@@ -144,6 +195,7 @@
 		5A3527472F164FEC6705F76A /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				0A4456897D1E496A7997236E /* BrowserSettings.swift */,
 				6FE97937438194AB51FB1076 /* ScheduleSettings.swift */,
 				ADCC1B417D100664EC8DFFE9 /* OrganizationSettings.swift */,
 				F6C37A52C1C142ECAF2AFF13 /* OutputDirWarningView.swift */,
@@ -219,6 +271,7 @@
 			isa = PBXGroup;
 			children = (
 				E260D5E7073BF80F746E8D94 /* FetchlyApp */,
+				2CF58B17B8B4BDEBCF4B62A9 /* FetchlyHost */,
 				7854C7616E85D4B05AC33D8A /* Packages */,
 				BA5A756168DCB7595FFEB3AA /* Products */,
 			);
@@ -228,6 +281,7 @@
 			isa = PBXGroup;
 			children = (
 				6A900F0B3FB665F562B93429 /* FetchlyApp.app */,
+				0AAB975AEECBDC23DD1864F6 /* fetchly-host */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -269,6 +323,7 @@
 		E2C1D3857CBFCCF451E8776A /* App */ = {
 			isa = PBXGroup;
 			children = (
+				8FDB0F75A2B0CDA388E718A0 /* BrowserBridge.swift */,
 				140ACD369910C72DA4C6D463 /* DownloadCommands.swift */,
 				0CDC94B817FAD30E9FF400B8 /* FetchlyIntents.swift */,
 				39CBC202BF2575E8AEEF14C1 /* LinkStarter.swift */,
@@ -301,6 +356,22 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		B3D17616C629BB84886E1F81 /* FetchlyHost */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7295BDD5BF6358FE1CDB1DFD /* Build configuration list for PBXNativeTarget "FetchlyHost" */;
+			buildPhases = (
+				C465D8EDB848B4D6CF14195A /* Sources */,
+				9C187F5E235DA671B2FC5167 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FetchlyHost;
+			productName = "fetchly-host";
+			productReference = 0AAB975AEECBDC23DD1864F6 /* fetchly-host */;
+			productType = "com.apple.product-type.tool";
+		};
 		1D40F767EFF9478B49625DD1 /* FetchlyApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = DD58725A6E6A9AE4CC0374D5 /* Build configuration list for PBXNativeTarget "FetchlyApp" */;
@@ -309,10 +380,12 @@
 				613DA7C8870CBF149283176E /* Resources */,
 				9D133A7ED3F3B51F4758F922 /* Frameworks */,
 				25EB305DD8922A79E8093FEB /* Bundle yt-dlp/ffmpeg sidecar binaries */,
+				372E63E811923E4AF4A63F22 /* Embed Helpers */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				6006F8597E150E9561AAC94C /* PBXTargetDependency */,
 			);
 			name = FetchlyApp;
 			packageProductDependencies = (
@@ -333,6 +406,9 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					1D40F767EFF9478B49625DD1 = {
+						ProvisioningStyle = Automatic;
+					};
+					B3D17616C629BB84886E1F81 = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -357,6 +433,7 @@
 			projectRoot = "";
 			targets = (
 				1D40F767EFF9478B49625DD1 /* FetchlyApp */,
+				B3D17616C629BB84886E1F81 /* FetchlyHost */,
 			);
 		};
 /* End PBXProject section */
@@ -398,10 +475,22 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		C465D8EDB848B4D6CF14195A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7F6C2D886EF7A1F944EEF517 /* main.swift in Sources */,
+				9B025125978056066DD71373 /* SharedLocations.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9F9E3AA5DC67B9F49D96D1FF /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF8D54FB8DA7C3B41784A7CE /* BrowserSettings.swift in Sources */,
+				E629636FF33D5FD5D5332C80 /* BrowserBridge.swift in Sources */,
+				2076A0779C99531077CA3953 /* SharedLocations.swift in Sources */,
 				D33F9EA332DC6E3AFCA6DACF /* DownloadCommands.swift in Sources */,
 				3FE39A1E95D2518E5B767B63 /* FetchlyIntents.swift in Sources */,
 				87D846EA21E847C3B8E7783E /* LinkStarter.swift in Sources */,
@@ -454,7 +543,33 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		6006F8597E150E9561AAC94C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B3D17616C629BB84886E1F81 /* FetchlyHost */;
+			targetProxy = 6EEF762E263604895CC83513 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		33B2A3D8E4C1ACD3DD6A9006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "fetchly-host";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		907A378DC22455F060A57A71 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "fetchly-host";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 		0046D30BECB7E9A2A073F4A2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -615,6 +730,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		7295BDD5BF6358FE1CDB1DFD /* Build configuration list for PBXNativeTarget "FetchlyHost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				33B2A3D8E4C1ACD3DD6A9006 /* Debug */,
+				907A378DC22455F060A57A71 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		67463BAEBAA11F023148994F /* Build configuration list for PBXProject "Fetchly" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

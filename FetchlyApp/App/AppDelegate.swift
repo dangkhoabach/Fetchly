@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = linkService
         NSUpdateDynamicServices()
         pasteLinksAnywhere()
+        BrowserBridge.start()
     }
 
     private let linkService = LinkService()

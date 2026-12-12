@@ -30,6 +30,8 @@ enum AppSettings {
         static let networkPolicy = "dkb-downloader:networkPolicy"
         static let minimumFreeGB = "dkb-downloader:minimumFreeGB"
         static let afterQueue = "dkb-downloader:afterQueue"
+        static let browserIntegration = "dkb-downloader:browserIntegration"
+        static let browsersSeen = "dkb-downloader:browsersSeen"
     }
 
     /// Falls back to the OS Downloads folder and persists it the first time
@@ -169,6 +171,30 @@ enum AppSettings {
     /// by default; absent means "never set".
     static func resumeOnLaunch() -> Bool {
         defaults.object(forKey: Keys.resumeOnLaunch) == nil ? true : defaults.bool(forKey: Keys.resumeOnLaunch)
+    }
+
+    /// Browsers may hand downloads to the app through the extension. On by
+    /// default; off takes the browsers' manifests away.
+    static func browserIntegration() -> Bool {
+        defaults.object(forKey: Keys.browserIntegration) == nil ? true : defaults.bool(forKey: Keys.browserIntegration)
+    }
+
+    static func setBrowserIntegration(_ on: Bool) {
+        defaults.set(on, forKey: Keys.browserIntegration)
+    }
+
+    /// When each browser's extension last talked to the app, by browser name.
+    static func browsersSeen() -> [String: Date] {
+        (defaults.dictionary(forKey: Keys.browsersSeen) as? [String: Double] ?? [:])
+            .mapValues { Date(timeIntervalSince1970: $0) }
+    }
+
+    /// Kept to the minute: the popup asks every second.
+    static func setBrowserSeen(_ name: String, at date: Date) {
+        var seen = defaults.dictionary(forKey: Keys.browsersSeen) as? [String: Double] ?? [:]
+        guard date.timeIntervalSince1970 - (seen[name] ?? 0) >= 60 else { return }
+        seen[name] = date.timeIntervalSince1970
+        defaults.set(seen, forKey: Keys.browsersSeen)
     }
 
     /// The Mac stays awake while something downloads. On by default.

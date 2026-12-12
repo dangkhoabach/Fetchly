@@ -155,6 +155,7 @@ struct SettingsView: View {
             ConditionsSection()
             CategoriesSection()
             ServerRulesSection()
+            BrowsersSection()
 
             Section(t("settings.section.ytdlp")) {
                 HStack {

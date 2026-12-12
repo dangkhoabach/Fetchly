@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="popup">
+  <header>
+    <img src="icons/32.png" width="20" height="20" alt="">
+    <strong>Fetchly</strong>
+    <span id="status" class="muted"></span>
+  </header>
+
+  <section id="app-missing" hidden>
+    <p id="app-missing-text"></p>
+    <button id="open-app" data-i18n="openApp"></button>
+    <a id="get-app" href="https://github.com/dangkhoabach/Fetchly" target="_blank" data-i18n="getApp"></a>
+  </section>
+
+  <section id="permission" hidden>
+    <p data-i18n="permissionWhy"></p>
+    <button id="grant" data-i18n="permissionGrant"></button>
+  </section>
+
+  <section>
+    <label class="row"><input type="checkbox" id="capture"> <span data-i18n="captureAll"></span></label>
+    <label class="row" id="site-row" hidden><input type="checkbox" id="site"> <span id="site-label"></span></label>
+  </section>
+
+  <section id="media" hidden>
+    <h2 data-i18n="mediaTitle"></h2>
+    <p id="protected" class="muted" data-i18n="mediaProtected" hidden></p>
+    <ul id="media-list"></ul>
+    <button id="send-page" data-i18n="menuPage"></button>
+  </section>
+
+  <section id="recent-section" hidden>
+    <h2 data-i18n="recentTitle"></h2>
+    <ul id="recent"></ul>
+  </section>
+
+  <footer>
+    <a href="#" id="settings" data-i18n="settings"></a>
+  </footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

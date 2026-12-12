@@ -1,0 +1,152 @@
+{
+  "name": {
+    "message": "Fetchly"
+  },
+  "description": {
+    "message": "Chuyển file tải về và link từ trình duyệt sang app Fetchly trên máy Mac. Không tải nội dung có DRM."
+  },
+  "menuLink": {
+    "message": "Tải link bằng Fetchly"
+  },
+  "menuAllLinks": {
+    "message": "Tải các link trên trang…"
+  },
+  "menuPage": {
+    "message": "Tải video của trang này"
+  },
+  "openApp": {
+    "message": "Mở Fetchly"
+  },
+  "getApp": {
+    "message": "Tải Fetchly cho Mac"
+  },
+  "permissionWhy": {
+    "message": "Fetchly chỉ nhận file tải về khi được phép trên mọi trang: cần phiên đăng nhập của bạn để tải đúng file, và cần nhận ra biểu mẫu để file của chúng do trình duyệt tự tải. Option-click cũng cần quyền này."
+  },
+  "permissionGrant": {
+    "message": "Cho phép trên mọi trang"
+  },
+  "captureAll": {
+    "message": "Chuyển file tải về sang Fetchly"
+  },
+  "captureSite": {
+    "message": "Trên $HOST$",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "mediaTitle": {
+    "message": "Media trên trang"
+  },
+  "mediaProtected": {
+    "message": "Trang này phát nội dung được bảo vệ (DRM), không tải được."
+  },
+  "recentTitle": {
+    "message": "Tải về gần đây"
+  },
+  "settings": {
+    "message": "Cài đặt"
+  },
+  "connected": {
+    "message": "Đã nối · $VERSION$",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "appNotRunning": {
+    "message": "Fetchly chưa mở. Trong lúc đó file tải về vẫn do trình duyệt tải."
+  },
+  "appMissing": {
+    "message": "Máy Mac này chưa cài Fetchly, hoặc bản cài cũ hơn 3.2."
+  },
+  "status_queued": {
+    "message": "Đang chờ"
+  },
+  "status_downloading": {
+    "message": "Đang tải"
+  },
+  "status_paused": {
+    "message": "Tạm dừng"
+  },
+  "status_finishing": {
+    "message": "Đang hoàn tất"
+  },
+  "status_completed": {
+    "message": "Xong"
+  },
+  "status_error": {
+    "message": "Lỗi"
+  },
+  "status_canceled": {
+    "message": "Đã huỷ"
+  },
+  "pause": {
+    "message": "Tạm dừng"
+  },
+  "resume": {
+    "message": "Tiếp tục"
+  },
+  "stream": {
+    "message": "Luồng phát"
+  },
+  "sendToApp": {
+    "message": "Gửi"
+  },
+  "linksTitle": {
+    "message": "Các link trên trang"
+  },
+  "kindAll": {
+    "message": "Mọi link"
+  },
+  "kindArchive": {
+    "message": "File nén và ảnh đĩa"
+  },
+  "kindVideo": {
+    "message": "Video"
+  },
+  "kindAudio": {
+    "message": "Âm thanh"
+  },
+  "kindImage": {
+    "message": "Ảnh"
+  },
+  "kindDocument": {
+    "message": "Tài liệu"
+  },
+  "kindProgram": {
+    "message": "Chương trình"
+  },
+  "patternHint": {
+    "message": "Tên có chứa, * thay cho bất kỳ"
+  },
+  "selectAll": {
+    "message": "Chọn tất cả"
+  },
+  "sendLinks": {
+    "message": "Gửi $COUNT$ link tới Fetchly",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sendFailed": {
+    "message": "Fetchly chưa nhận các link. Mở Fetchly rồi thử lại."
+  },
+  "minSize": {
+    "message": "Mọi file từ"
+  },
+  "types": {
+    "message": "Các loại này ở mọi kích thước"
+  },
+  "excludedHosts": {
+    "message": "Trang để trình duyệt tự tải, mỗi dòng một trang"
+  },
+  "optionHint": {
+    "message": "Option-click vào link để giữ riêng file đó cho trình duyệt. File tải từ cửa sổ riêng tư, từ biểu mẫu, và link blob hay data luôn do trình duyệt tải."
+  }
+}

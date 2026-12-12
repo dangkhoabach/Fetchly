@@ -6527,6 +6527,125 @@
           }
         }
       }
+    },
+    "settings.section.browsers": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browsers"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trình duyệt"
+          }
+        }
+      }
+    },
+    "settings.browsers.enabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take downloads from browsers"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhận tải về từ trình duyệt"
+          }
+        }
+      }
+    },
+    "settings.browsers.none": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No supported browser is installed."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa cài trình duyệt nào được hỗ trợ."
+          }
+        }
+      }
+    },
+    "settings.browsers.seen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension connected {time}"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension đã nối {time}"
+          }
+        }
+      }
+    },
+    "settings.browsers.notSeen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extension not seen yet"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa thấy extension"
+          }
+        }
+      }
+    },
+    "settings.browsers.getExtension": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get the Extension…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy extension…"
+          }
+        }
+      }
+    },
+    "settings.browsers.hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the Fetchly extension in Chrome, Edge, Brave, Vivaldi, Arc or Firefox, downloads you start in the browser come to Fetchly, and links and pages can be sent from the context menu. The extension is waiting for store review; until then it can be loaded from the extension folder of the source code. Turning this off removes Fetchly from the browsers."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi cài extension Fetchly trong Chrome, Edge, Brave, Vivaldi, Arc hoặc Firefox, file bạn tải trong trình duyệt sẽ do Fetchly tải, và có thể gửi link hay trang qua menu chuột phải. Extension đang chờ các cửa hàng duyệt; trong lúc chờ có thể nạp từ thư mục extension trong mã nguồn. Tắt mục này sẽ gỡ Fetchly khỏi các trình duyệt."
+          }
+        }
+      }
     }
   },
   "version": "1.1"
