@@ -44,6 +44,9 @@ struct TorrentFeedsView: View {
                     row(feed)
                 }
                 .listStyle(.inset)
+                // A row added at the top otherwise keeps the one-line height
+                // the list guessed for it, cutting off its second line.
+                .environment(\.defaultMinListRowHeight, 50)
             }
         }
         .task { viewModel.refresh() }

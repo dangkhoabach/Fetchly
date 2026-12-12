@@ -42,6 +42,7 @@ final class WatchViewModel {
             try? AppServices.watchedChannelRepo.touch(id: channelId)
 
             url = ""
+            errorMessage = nil
             refresh()
         } catch {
             errorMessage = "\(t("watch.addError")): \(error)"

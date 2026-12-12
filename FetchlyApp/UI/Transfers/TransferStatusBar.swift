@@ -15,11 +15,15 @@ struct TransferStatusBar: View {
         HStack(spacing: 12) {
             rate("arrow.down", Double(history.last ?? 0), t("statusBar.download"))
             rate("arrow.up", Double(upload), t("statusBar.upload"))
+            // The chart gives up its width before any text does, when the
+            // inspector leaves the list narrow.
             SpeedChart(values: history, showsAxis: false)
-                .frame(width: 120, height: 16)
+                .frame(minWidth: 0, maxWidth: 120)
+                .frame(height: 16)
                 .accessibilityHidden(true)
             if active > 0 {
                 Text(t("statusBar.active", ["count": "\(active)"]))
+                    .fixedSize()
             }
             Spacer()
             Button {
@@ -33,6 +37,7 @@ struct TransferStatusBar: View {
             .accessibilityLabel(t(policy.slowManual ? "menubar.slowOff" : "menubar.slowOn"))
             if let free {
                 Text(t("statusBar.free", ["size": DownloadProgress.formatBytes(Double(free))]))
+                    .fixedSize()
             }
         }
         .font(.caption)
@@ -56,6 +61,7 @@ struct TransferStatusBar: View {
     private func rate(_ symbol: String, _ bytes: Double, _ name: String) -> some View {
         Label(DownloadProgress.formatBytes(bytes) + "/s", systemImage: symbol)
             .labelStyle(.titleAndIcon)
+            .fixedSize()
             .accessibilityLabel(name)
             .accessibilityValue(DownloadProgress.formatBytes(bytes) + "/s")
     }
