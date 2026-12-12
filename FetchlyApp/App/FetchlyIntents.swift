@@ -15,10 +15,9 @@ struct DownloadLinkIntent: AppIntent {
     /// The name of what was added: the file name or the video title.
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        guard ["http", "https"].contains(link.scheme?.lowercased() ?? ""), link.host?.isEmpty == false else {
+        guard let url = IncomingLinks.downloadLink(link.absoluteString) else {
             throw IntentFailure.notWebLink
         }
-        let url = link.absoluteString
         // Already running, waiting or paused: adding it again would only
         // download it twice.
         if case .inQueue(_, let title) = try? AppServices.downloadRepo.duplicate(of: url) {
@@ -35,7 +34,14 @@ struct DownloadLinkIntent: AppIntent {
         case .media(let info):
             (request, kind) = (try LinkStarter.mediaRequest(url, info, audioOnly: false), .media)
         case .torrent:
-            throw IntentFailure.message(t("home.torrentLater"))
+            // Every file of it, as a link from batch mode.
+            let offer = try await LinkStarter.loadTorrent(url)
+            if case .inQueue(_, let title) = try? AppServices.downloadRepo.duplicate(ofTorrent: offer.info.infoHash) {
+                return .result(value: title)
+            }
+            let request = LinkStarter.torrentRequest(offer)
+            try await AppServices.downloadManager.start(request, kind: .torrent, torrentMetadata: offer.metadata)
+            return .result(value: request.title)
         case .failed(let message):
             throw IntentFailure.message(message)
         }

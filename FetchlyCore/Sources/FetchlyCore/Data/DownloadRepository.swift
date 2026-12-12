@@ -219,6 +219,22 @@ public struct DownloadRepository: Sendable {
         let rows = try dbQueue.read { db in
             try Download.filter(Column("url") == url).order(sql: "id DESC").fetchAll(db)
         }
+        return Self.duplicate(in: rows)
+    }
+
+    /// The same torrent under any link: magnet links of one torrent differ
+    /// in their name and trackers.
+    public func duplicate(ofTorrent infoHash: String) throws -> Duplicate? {
+        let rows = try dbQueue.read { db in
+            try Download
+                .filter(sql: "id IN (SELECT download_id FROM torrents WHERE info_hash = ?)", arguments: [infoHash])
+                .order(sql: "id DESC").fetchAll(db)
+        }
+        return Self.duplicate(in: rows)
+    }
+
+    /// Newest first.
+    private static func duplicate(in rows: [Download]) -> Duplicate? {
         if let active = rows.first(where: { $0.status.isActive }), let id = active.id {
             return .inQueue(id: id, title: active.title)
         }

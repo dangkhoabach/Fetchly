@@ -167,6 +167,10 @@ bool ft_parse_torrent(const void *torrent, size_t size, ft_info *info, int first
                       char *error, size_t error_size);
 /// A magnet link for .torrent bytes, freed with ft_free; NULL when they don't parse.
 char *ft_magnet_link(const void *torrent, size_t size);
+
+/// The info-hash a magnet link names, in hex as ft_info gives it, into
+/// `hash` (41 bytes). False when the link names none.
+bool ft_magnet_info_hash(const char *magnet, char *hash);
 /// Makes .torrent bytes for a file or a folder, freed with ft_free.
 bool ft_create_torrent(const char *path, uint8_t **data, size_t *size, char *error, size_t error_size);
 void ft_free(void *pointer);

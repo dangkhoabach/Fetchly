@@ -156,6 +156,7 @@ struct SettingsView: View {
             CategoriesSection()
             ServerRulesSection()
             BrowsersSection()
+            TorrentsSection()
 
             Section(t("settings.section.ytdlp")) {
                 HStack {

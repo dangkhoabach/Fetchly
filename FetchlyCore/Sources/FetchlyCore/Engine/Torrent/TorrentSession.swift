@@ -107,11 +107,17 @@ enum TorrentAlert: Equatable {
 public enum TorrentError: Error, Equatable, CustomStringConvertible {
     case sessionUnavailable
     case rejected(String)
+    /// No peer sent a magnet link's metadata in time.
+    case metadataTimedOut
+    /// A .torrent file over libtorrent's limit, which no real torrent needs.
+    case tooLarge
 
     public var description: String {
         switch self {
         case .sessionUnavailable: return "The torrent engine could not start"
         case .rejected(let reason): return reason
+        case .metadataTimedOut: return "No peer sent the torrent's details in time"
+        case .tooLarge: return "The .torrent file is too large"
         }
     }
 }
@@ -258,8 +264,14 @@ final class TorrentSession: @unchecked Sendable {
         return Int32(clamping: value)
     }
 
+    /// A fixed C string field, which Swift sees as a tuple.
     static func text<T>(_ tuple: T) -> String {
         withUnsafeBytes(of: tuple) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+
+    /// A buffer the shim wrote a C string into.
+    static func text(_ buffer: [CChar]) -> String {
+        String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     /// Reads a list the shim hands out a page at a time.
@@ -337,6 +349,13 @@ public struct TorrentInfo: Sendable, Equatable {
         guard let link else { return nil }
         defer { ft_free(link) }
         return String(cString: link)
+    }
+
+    /// The info-hash a magnet link names, as `infoHash` gives it.
+    public static func infoHash(ofMagnet magnet: String) -> String? {
+        var hash = [CChar](repeating: 0, count: 41)
+        guard ft_magnet_info_hash(magnet, &hash) else { return nil }
+        return TorrentSession.text(hash)
     }
 
     /// .torrent bytes for a file or a folder.

@@ -51,6 +51,29 @@ enum LinkStarter {
         )
     }
 
+    /// A torrent's link loaded into what it holds: a magnet link's metadata
+    /// from its peers, a .torrent file from disk or its server.
+    @MainActor
+    static func loadTorrent(_ link: String) async throws -> TorrentOffer {
+        let headers = URL(string: link)?.host.flatMap { HostRule.matching($0, in: OrganizationStore.shared.hostRules)?.headers }
+        return try await AppServices.downloadManager.loadTorrent(link, userAgent: AppServices.userAgent, headers: headers ?? [:])
+    }
+
+    /// The torrent under its magnet link, into the folder its name belongs
+    /// to. `priorities` has one value per file, 0 skipping it; nil takes them
+    /// all.
+    @MainActor
+    static func torrentRequest(
+        _ offer: TorrentOffer, outputDir: String? = nil, priorities: [UInt8]? = nil, sequential: Bool = false,
+        referrer: String? = nil
+    ) -> StartDownloadRequest {
+        StartDownloadRequest(
+            url: offer.magnet, title: offer.info.name, formatSelector: "",
+            outputDir: outputDir ?? Self.outputDir(fileName: offer.info.name, url: offer.magnet), outputFormat: "",
+            referrer: referrer, filePriorities: priorities, sequential: sequential ? true : nil
+        )
+    }
+
     /// The best video with its sound, or only the best sound.
     @MainActor
     static func mediaRequest(_ url: String, _ info: VideoInfo, audioOnly: Bool) throws -> StartDownloadRequest {

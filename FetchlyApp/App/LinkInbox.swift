@@ -1,18 +1,21 @@
 import AppKit
 import FetchlyCore
 
-/// Links from outside the app (a `fetchly://` link, the Services menu, a drop
-/// on the Dock icon or the menu bar icon, ⌘V in the window) go to Home: one
+/// Links from outside the app (a `fetchly://` or `magnet:` link, a `.torrent`
+/// file, the Services menu, a drop on the Dock icon or the menu bar icon, ⌘V
+/// in the window) go to Home: one
 /// link is looked up there, several fill the batch box. The user sees what
 /// they are and starts the download, so nothing another app sends starts
 /// by itself.
 @MainActor
 enum LinkInbox {
-    /// Files and `fetchly://` links the system opens with the app.
+    /// Files, `fetchly://` and `magnet:` links the system opens with the app.
     static func open(_ urls: [URL]) {
         for url in urls where !url.isFileURL {
             if let request = IncomingLinks.addRequest(from: url) {
                 receive([request.url], referrer: request.referrer)
+            } else if url.scheme?.lowercased() == "magnet", let link = IncomingLinks.downloadLink(url.absoluteString) {
+                receive([link])
             }
         }
         let fromFiles = urls.filter(\.isFileURL).flatMap(IncomingLinks.links(inFile:))

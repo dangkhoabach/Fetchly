@@ -200,6 +200,20 @@ public actor DownloadManager {
         await torrentEngine.stopSeeding(id: downloadId)
     }
 
+    /// What a torrent link holds, before it is added: a magnet link's
+    /// metadata comes from its peers within `timeout`, a .torrent file is
+    /// read from disk or downloaded.
+    public func loadTorrent(
+        _ link: String, userAgent: String, headers: [String: String] = [:], timeout: Duration = .seconds(90)
+    ) async throws -> TorrentOffer {
+        if link.lowercased().hasPrefix("magnet:") {
+            let metadata = try await torrentEngine.fetchMetadata(magnet: link, timeout: timeout)
+            return try TorrentOffer(metadata: metadata, magnet: link)
+        }
+        guard let url = URL(string: link) else { throw TorrentError.rejected("Not a torrent link") }
+        return try await TorrentOffer.read(from: url, userAgent: userAgent, headers: headers)
+    }
+
     /// A torrent in the session, running or seeding; nil otherwise.
     public func torrentStatus(downloadId: Int64) async -> TorrentStatus? {
         await torrentEngine.status(id: downloadId)

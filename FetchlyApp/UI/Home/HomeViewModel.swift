@@ -47,6 +47,15 @@ final class HomeViewModel {
     var fileName = ""
     var fileOutputDir = ""
     var fileChecksum = ""
+    /// A torrent or magnet link: the Torrent card shows what it holds.
+    private(set) var torrent: TorrentOffer?
+    var torrentOutputDir = ""
+    /// One per file, in the torrent's order: 0 skips it, 4 is normal, 7 high.
+    var torrentPriorities: [UInt8] = []
+    var torrentSequential = false
+    /// What the spinner waits for, when it takes longer than a moment.
+    private(set) var loadingNote: String?
+
     /// yt-dlp couldn't read the page; this link can still be fetched as it is.
     private(set) var plainFileOffer: String?
     /// The page the link came from, when the app that sent it said; kept
@@ -54,9 +63,9 @@ final class HomeViewModel {
     private var referrer: String?
 
     /// An earlier download of the link about to start, and the start that
-    /// waits for the user's answer.
+    /// waits for the user's answer; nil when it can't start again.
     private(set) var duplicate: DownloadRepository.Duplicate?
-    private var startAfterDuplicate: (() async -> Void)?
+    private(set) var startAfterDuplicate: (() async -> Void)?
 
     var batchMode = false
     var batchText = ""
@@ -154,6 +163,8 @@ final class HomeViewModel {
         info = nil
         fetchedUrl = nil
         fileLink = nil
+        torrent = nil
+        loadingNote = nil
         plainFileOffer = nil
         platform = LinkResolver.platform(of: trimmed)
         selectedFormatId = nil
@@ -165,7 +176,12 @@ final class HomeViewModel {
         // the spinner (and re-enable Fetch) while the replacement is still
         // in flight. A cancelled task's flag is cleared by `cancelFetch`
         // instead.
-        defer { if !Task.isCancelled { loading = false } }
+        defer {
+            if !Task.isCancelled {
+                loading = false
+                loadingNote = nil
+            }
+        }
 
         // A file goes straight to the File card; a page goes on to yt-dlp.
         switch await LinkResolver.resolve(
@@ -174,7 +190,7 @@ final class HomeViewModel {
         ) {
         case .torrent:
             guard !Task.isCancelled else { return }
-            errorMessage = t("home.torrentLater")
+            await loadTorrent(trimmed)
             return
         case .file(let link):
             guard !Task.isCancelled else { return }
@@ -217,6 +233,58 @@ final class HomeViewModel {
         try? urlHistoryRepo.upsert(url: link.url, title: link.fileName)
     }
 
+    /// A magnet link's details come from its peers, which can take a while;
+    /// one already in the queue is shown there instead, since libtorrent
+    /// holds a torrent only once.
+    private func loadTorrent(_ link: String) async {
+        if let hash = TorrentInfo.infoHash(ofMagnet: link),
+           let found = try? AppServices.downloadRepo.duplicate(ofTorrent: hash), case .inQueue = found {
+            duplicate = found
+            startAfterDuplicate = nil
+            return
+        }
+        if link.lowercased().hasPrefix("magnet:") { loadingNote = t("home.torrentFetchingDetails") }
+        do {
+            let offer = try await LinkStarter.loadTorrent(link)
+            guard !Task.isCancelled else { return }
+            showTorrentCard(offer, link: link)
+        } catch {
+            guard !Task.isCancelled, !(error is CancellationError) else { return }
+            errorMessage = "\(t("home.torrentLoadError")): \(error)"
+        }
+    }
+
+    private func showTorrentCard(_ offer: TorrentOffer, link: String) {
+        torrent = offer
+        torrentPriorities = offer.info.files.map { $0.isPad ? 0 : 4 }
+        torrentSequential = false
+        torrentOutputDir = LinkStarter.outputDir(fileName: offer.info.name, url: offer.magnet)
+        // A local .torrent file's path isn't worth remembering.
+        if !link.lowercased().hasPrefix("file:") { try? urlHistoryRepo.upsert(url: link, title: offer.info.name) }
+    }
+
+    /// The bytes of the files that are not skipped.
+    var torrentWantedSize: Int64 {
+        guard let torrent else { return 0 }
+        return zip(torrent.info.files, torrentPriorities).reduce(0) { $0 + ($1.0.isPad || $1.1 == 0 ? 0 : $1.0.size) }
+    }
+
+    func downloadTorrent() async {
+        guard let offer = torrent else { return }
+        guard torrentWantedSize > 0 else {
+            errorMessage = t("home.torrentNothingChosen")
+            return
+        }
+        errorMessage = nil
+        // Every file at the normal priority needs no list.
+        let everything = zip(offer.info.files, torrentPriorities).allSatisfy { $0.isPad || $1 == 4 }
+        let request = LinkStarter.torrentRequest(
+            offer, outputDir: torrentOutputDir.isEmpty ? nil : torrentOutputDir,
+            priorities: everything ? nil : torrentPriorities, sequential: torrentSequential, referrer: referrer
+        )
+        await startChecked(request, kind: .torrent, torrent: offer)
+    }
+
     /// Downloads the link yt-dlp couldn't read as it is, named by the server.
     func downloadPlainFile() async {
         guard let url = plainFileOffer else { return }
@@ -244,26 +312,35 @@ final class HomeViewModel {
         await startChecked(request, kind: .http)
     }
 
-    /// Starts the download, or first asks when the same link is already in
-    /// the queue or was downloaded before.
-    private func startChecked(_ request: StartDownloadRequest, kind: DownloadKind) async {
+    /// Starts the download, or first asks when the same link (the same
+    /// torrent, under any link) is already in the queue or was downloaded
+    /// before.
+    private func startChecked(_ request: StartDownloadRequest, kind: DownloadKind, torrent: TorrentOffer? = nil) async {
         let start = { [weak self] in
             guard let self else { return }
-            await self.start(request, kind: kind)
+            await self.start(request, kind: kind, torrentMetadata: torrent?.metadata)
         }
-        if let found = try? AppServices.downloadRepo.duplicate(of: request.url) {
+        let repo = AppServices.downloadRepo
+        let found = if let torrent {
+            try? repo.duplicate(ofTorrent: torrent.info.infoHash)
+        } else {
+            try? repo.duplicate(of: request.url)
+        }
+        if let found {
             duplicate = found
-            startAfterDuplicate = start
+            // libtorrent holds a torrent once, and with its files still there
+            // another download would only check them and seed.
+            startAfterDuplicate = torrent == nil ? start : nil
             return
         }
         await start()
     }
 
-    private func start(_ request: StartDownloadRequest, kind: DownloadKind) async {
+    private func start(_ request: StartDownloadRequest, kind: DownloadKind, torrentMetadata: Data? = nil) async {
         starting = true
         defer { starting = false }
         do {
-            try await downloadManager.start(request, kind: kind)
+            try await downloadManager.start(request, kind: kind, torrentMetadata: torrentMetadata)
             AppNavigationState.shared.selectedSection = .queue
         } catch {
             errorMessage = "\(t("home.downloadStartError")): \(error)"
@@ -449,9 +526,17 @@ final class HomeViewModel {
                         batchItems[index].message = message
                         continue
                     case .torrent:
-                        batchItems[index].status = .error
-                        batchItems[index].message = t("home.torrentLater")
-                        continue
+                        // Every file of it; a magnet link waits for its peers.
+                        let offer = try await LinkStarter.loadTorrent(itemUrl)
+                        if let found = try? AppServices.downloadRepo.duplicate(ofTorrent: offer.info.infoHash) {
+                            batchItems[index].status = .skipped
+                            batchItems[index].message = Self.duplicateNote(found)
+                            continue
+                        }
+                        try await downloadManager.start(
+                            LinkStarter.torrentRequest(offer), kind: .torrent, torrentMetadata: offer.metadata
+                        )
+                        batchItems[index].message = offer.info.name
                     case .file(let link):
                         try await downloadManager.start(LinkStarter.fileRequest(itemUrl, link), kind: .http)
                         batchItems[index].message = link.fileName

@@ -109,7 +109,7 @@ public enum BrowserProtocol {
             guard let id = message.id else { return nil }
             return message.type == "pause" ? .pause(id: id) : .resume(id: id)
         case "open":
-            let urls = (message.urls ?? []).compactMap(IncomingLinks.webLink)
+            let urls = (message.urls ?? []).compactMap(IncomingLinks.downloadLink)
             guard !urls.isEmpty, urls.count <= 1000 else { return nil }
             return .open(urls: urls, referrer: message.referrer.flatMap(IncomingLinks.webLink))
         case "capture":

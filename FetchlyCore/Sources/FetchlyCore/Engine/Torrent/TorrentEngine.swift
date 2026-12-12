@@ -61,6 +61,10 @@ public actor TorrentEngine: DownloadEngine {
     private var idleSince: ContinuousClock.Instant?
     private var seedingHeld = false
     private var torrents: [Int64: Torrent] = [:]
+    /// Magnet links waiting for their metadata, under ids below 0 that no
+    /// row has.
+    private var probes: [Int64: (continuation: CheckedContinuation<Data, any Error>, deadline: ContinuousClock.Instant)] = [:]
+    private var nextProbeId: Int64 = -1
 
     public init(store: any TorrentStateStore, settings: TorrentSettings = TorrentSettings()) {
         self.init(store: store, settings: settings, timing: Timing())
@@ -184,6 +188,35 @@ public actor TorrentEngine: DownloadEngine {
         try? store.clearTorrentState(id: id)
     }
 
+    // MARK: - Metadata
+
+    /// A magnet link's metadata from its peers, as .torrent bytes. Nothing
+    /// is downloaded but the metadata, and the torrent leaves the session
+    /// once it has it. Throws `metadataTimedOut` after `timeout`, and
+    /// `CancellationError` when the task is cancelled.
+    public func fetchMetadata(magnet: String, timeout: Duration) async throws -> Data {
+        let session = try openSession()
+        let id = nextProbeId
+        nextProbeId -= 1
+        try session.add(
+            id: id, savePath: FileManager.default.temporaryDirectory.path, torrent: nil, magnet: magnet, resume: nil,
+            priorities: nil, metadataOnly: true
+        )
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                probes[id] = (continuation, .now + timeout)
+            }
+        } onCancel: {
+            Task { await self.endProbe(id, with: .failure(CancellationError())) }
+        }
+    }
+
+    private func endProbe(_ id: Int64, with result: Result<Data, any Error>) {
+        guard let probe = probes.removeValue(forKey: id) else { return }
+        session?.remove(id: id, deleteFiles: false)
+        probe.continuation.resume(with: result)
+    }
+
     // MARK: - Seeding
 
     /// Seeds again what was seeding when the app last quit. Called at
@@ -297,6 +330,9 @@ public actor TorrentEngine: DownloadEngine {
             handle(alert, in: session)
         }
         let now = ContinuousClock.now
+        for (id, probe) in probes where now >= probe.deadline {
+            endProbe(id, with: .failure(TorrentError.metadataTimedOut))
+        }
         for (id, torrent) in torrents {
             if let since = torrent.waitingSince, now - since > timing.resumeTimeout {
                 // No answer in time: go on without fresh resume data.
@@ -336,7 +372,7 @@ public actor TorrentEngine: DownloadEngine {
     /// Closes the session after it held nothing for a while. libtorrent's
     /// close waits on trackers, so it happens off the actor.
     private func closeIfIdle(_ now: ContinuousClock.Instant) -> Bool {
-        guard torrents.isEmpty else {
+        guard torrents.isEmpty, probes.isEmpty else {
             idleSince = nil
             return true
         }
@@ -352,6 +388,14 @@ public actor TorrentEngine: DownloadEngine {
 
     private func handle(_ alert: TorrentAlert, in session: TorrentSession) {
         switch alert {
+        case .metadata(let id) where probes[id] != nil:
+            if let data = session.torrentFile(id: id) {
+                endProbe(id, with: .success(data))
+            } else {
+                endProbe(id, with: .failure(TorrentError.rejected("The torrent's metadata could not be read")))
+            }
+        case .error(let id, let message) where probes[id] != nil:
+            endProbe(id, with: .failure(TorrentError.rejected(message)))
         case .metadata(let id):
             guard torrents[id] != nil, let data = session.torrentFile(id: id),
                   let info = try? TorrentInfo.parse(data)

@@ -3,7 +3,7 @@ import Testing
 @testable import FetchlyCore
 
 /// Links handed to the app by other apps: they must come out as plain
-/// http(s) links or not at all.
+/// http(s) or magnet links or not at all.
 struct IncomingLinksTests {
     private func addRequest(_ link: String) -> IncomingLinks.AddRequest? {
         URL(string: link).flatMap(IncomingLinks.addRequest(from:))
@@ -37,6 +37,19 @@ struct IncomingLinksTests {
         #expect(IncomingLinks.links(in: "nothing here").isEmpty)
     }
 
+    private static let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=demo"
+
+    @Test func takesMagnetLinksThatNameATorrent() {
+        let encoded = Self.magnet.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        #expect(addRequest("fetchly://add?url=\(encoded)")?.url == Self.magnet)
+        #expect(IncomingLinks.downloadLink(" \(Self.magnet)\n") == Self.magnet)
+        #expect(IncomingLinks.downloadLink("magnet:?dn=no-hash") == nil)
+        #expect(IncomingLinks.downloadLink("magnet:?xt=urn:sha1:ABC") == nil)
+
+        let text = "First https://example.com/a.zip then \(Self.magnet) and \"\(Self.magnet)\" again."
+        #expect(IncomingLinks.links(in: text) == ["https://example.com/a.zip", Self.magnet])
+    }
+
     @Test func readsWeblocAndTextFiles() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fetchly-incoming-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -50,6 +63,11 @@ struct IncomingLinksTests {
         let list = folder.appendingPathComponent("links.txt")
         try "https://example.com/1.bin\nhttps://example.com/2.bin\n".write(to: list, atomically: true, encoding: .utf8)
         #expect(IncomingLinks.links(inFile: list) == ["https://example.com/1.bin", "https://example.com/2.bin"])
+
+        // A .torrent file is opened as itself, whatever its size.
+        let torrent = folder.appendingPathComponent("Demo.torrent")
+        try Data("d4:infod4:name4:demoee".utf8).write(to: torrent)
+        #expect(IncomingLinks.links(inFile: torrent) == [torrent.absoluteString])
 
         let big = folder.appendingPathComponent("big.txt")
         try Data(repeating: 0x61, count: 1_000_001).write(to: big)

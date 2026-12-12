@@ -1,0 +1,24 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Why the app asks for the Local Network permission.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetchly finds torrent peers on your local network and asks your router to open a port for torrents."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fetchly tìm các peer torrent trong mạng nội bộ và nhờ router mở cổng cho torrent."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.1"
+}

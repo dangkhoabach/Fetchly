@@ -3009,23 +3009,6 @@
         }
       }
     },
-    "home.torrentLater": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Torrent and magnet links aren't supported yet."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa hỗ trợ link torrent và magnet."
-          }
-        }
-      }
-    },
     "queue.section.started": {
       "extractionState": "manual",
       "localizations": {
@@ -6517,13 +6500,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This is not a web link (http or https)."
+            "value": "This is not a web link (http or https) or a magnet link."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đây không phải link web (http hoặc https)."
+            "value": "Đây không phải link web (http hoặc https) hay link magnet."
           }
         }
       }
@@ -6643,6 +6626,329 @@
           "stringUnit": {
             "state": "translated",
             "value": "Khi cài extension Fetchly trong Chrome, Edge, Brave, Vivaldi, Arc hoặc Firefox, file bạn tải trong trình duyệt sẽ do Fetchly tải, và có thể gửi link hay trang qua menu chuột phải. Extension đang chờ các cửa hàng duyệt; trong lúc chờ có thể nạp từ thư mục extension trong mã nguồn. Tắt mục này sẽ gỡ Fetchly khỏi các trình duyệt."
+          }
+        }
+      }
+    },
+    "home.torrentFetchingDetails": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking the torrent's peers for its details. This can take a minute."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang hỏi các peer thông tin của torrent, có thể mất khoảng một phút."
+          }
+        }
+      }
+    },
+    "home.torrentLoadError": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read the torrent"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được torrent"
+          }
+        }
+      }
+    },
+    "home.torrentNothingChosen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose at least one file to download."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn ít nhất một file để tải."
+          }
+        }
+      }
+    },
+    "home.torrentFileCount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} files"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{count} file"
+          }
+        }
+      }
+    },
+    "home.torrentPrivate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private torrent"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torrent riêng tư"
+          }
+        }
+      }
+    },
+    "home.torrentSequential": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download in order"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tải theo thứ tự"
+          }
+        }
+      }
+    },
+    "home.torrentSequentialHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pieces arrive from the start to the end, so a video can play before it is done. Usually slower."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các mảnh về từ đầu đến cuối để xem được video khi chưa tải xong. Thường chậm hơn."
+          }
+        }
+      }
+    },
+    "home.torrentChosen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{chosen} of {count} files, {size}"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "{chosen}/{count} file, {size}"
+          }
+        }
+      }
+    },
+    "home.torrentSelectAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select All"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn tất cả"
+          }
+        }
+      }
+    },
+    "home.torrentSelectNone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select None"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ chọn tất cả"
+          }
+        }
+      }
+    },
+    "home.torrentPriority": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priority"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ưu tiên"
+          }
+        }
+      }
+    },
+    "home.torrentPriorityNormal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thường"
+          }
+        }
+      }
+    },
+    "home.torrentPriorityHigh": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cao"
+          }
+        }
+      }
+    },
+    "home.torrentPrioritySkip": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua"
+          }
+        }
+      }
+    },
+    "settings.section.torrents": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torrents"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torrent"
+          }
+        }
+      }
+    },
+    "settings.torrents.handler": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnet links and .torrent files"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link magnet và file .torrent"
+          }
+        }
+      }
+    },
+    "settings.torrents.handlerNone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No app"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có app"
+          }
+        }
+      }
+    },
+    "settings.torrents.makeDefault": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open with Fetchly"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở bằng Fetchly"
+          }
+        }
+      }
+    },
+    "settings.torrents.handlerHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetchly opens them only after you choose it here, and macOS asks you to confirm."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetchly chỉ mở chúng sau khi bạn chọn ở đây, và macOS sẽ hỏi bạn xác nhận."
           }
         }
       }

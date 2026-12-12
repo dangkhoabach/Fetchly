@@ -75,6 +75,15 @@ struct LinkResolverTests {
         }
     }
 
+    @Test func aTorrentFileIsATorrentWhateverItsAddress() async throws {
+        var behavior = TestHTTPServer.Behavior()
+        behavior.contentType = "application/x-bittorrent"
+        let server = try TestHTTPServer(body: Data("d4:infod4:name4:demoee".utf8), behavior: behavior)
+        defer { server.stop() }
+        #expect(await resolve(server) == .torrent)
+        #expect(LinkResolver.kindWithoutAsking("file:///Users/demo/Downloads/Demo.torrent") == .torrent)
+    }
+
     @Test func aPageSentAsAnAttachmentIsAFile() async throws {
         var behavior = TestHTTPServer.Behavior()
         behavior.contentType = "text/html"

@@ -256,6 +256,71 @@ struct TorrentEngineTests {
         #expect(try harness.repo.torrentState(id: harness.id)?.resumeData == nil)
     }
 
+    // MARK: - Metadata
+
+    /// A magnet link's metadata comes from its peer, and nothing else is
+    /// written anywhere.
+    @Test func aMagnetLinksMetadataArrivesFromItsPeer() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "probe-\(UUID().uuidString).bin", single: 1 << 20)
+        let harness = try harness(swarm, storeMetadata: false)
+        let magnet = try #require(TorrentInfo.magnetLink(for: swarm.metadata)) + "&x.pe=127.0.0.1:\(swarm.port)"
+
+        let metadata = try await harness.engine.fetchMetadata(magnet: magnet, timeout: .seconds(20))
+        #expect(try TorrentInfo.parse(metadata).infoHash == swarm.info.infoHash)
+        let stray = FileManager.default.temporaryDirectory.appendingPathComponent(swarm.info.name).path
+        #expect(!FileManager.default.fileExists(atPath: stray))
+        try await until("the session closed") { await !harness.engine.hasSession }
+
+        // Right after, the same torrent downloads as a row.
+        try await harness.engine.start(harness.job)
+        #expect(await event(harness, swarm, Self.ended) == .completed(
+            id: harness.id, outputPath: outputDir.appendingPathComponent(swarm.info.name).path
+        ))
+    }
+
+    @Test func aMagnetWithoutPeersTimesOutOrIsCancelled() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "lonely.bin", single: 64 << 10)
+        let harness = try harness(swarm, storeMetadata: false)
+        let magnet = try #require(TorrentInfo.magnetLink(for: swarm.metadata))
+
+        await #expect(throws: TorrentError.metadataTimedOut) {
+            try await harness.engine.fetchMetadata(magnet: magnet, timeout: .milliseconds(500))
+        }
+        let waiting = Task { try await harness.engine.fetchMetadata(magnet: magnet, timeout: .seconds(30)) }
+        try await Task.sleep(for: .milliseconds(200))
+        let started = ContinuousClock.now
+        waiting.cancel()
+        await #expect(throws: CancellationError.self) { try await waiting.value }
+        #expect(ContinuousClock.now - started < .seconds(2))
+    }
+
+    /// A .torrent file from disk and from a web server, read the same.
+    @Test func aTorrentFileIsReadFromDiskOrTheWeb() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let file = source.appendingPathComponent("web.bin")
+        try Self.bytes(100_000).write(to: file)
+        let metadata = try TorrentInfo.create(path: file.path)
+        let saved = source.appendingPathComponent("web.torrent")
+        try metadata.write(to: saved)
+
+        let fromDisk = try await TorrentOffer.read(from: saved, userAgent: "Fetchly/test")
+        #expect(fromDisk.metadata == metadata)
+        var behavior = TestHTTPServer.Behavior()
+        behavior.contentType = "application/x-bittorrent"
+        let server = try TestHTTPServer(body: metadata, behavior: behavior)
+        defer { server.stop() }
+        let fromWeb = try await TorrentOffer.read(from: server.url, userAgent: "Fetchly/test")
+        #expect(fromWeb == fromDisk)
+        #expect(fromWeb.magnet == TorrentInfo.magnetLink(for: metadata))
+
+        let junk = try TestHTTPServer(body: Data("<html></html>".utf8))
+        defer { junk.stop() }
+        await #expect(throws: TorrentError.self) { try await TorrentOffer.read(from: junk.url, userAgent: "Fetchly/test") }
+    }
+
     // MARK: - Through the manager
 
     /// Queued through the app's entry point, finished, seeding, then seeding
@@ -285,6 +350,9 @@ struct TorrentEngineTests {
         #expect(row.title == "relaunch")
         #expect(row.outputPath == outputDir.appendingPathComponent("relaunch").path)
         try expectSameFiles(swarm)
+        #expect(try repo.duplicate(ofTorrent: swarm.info.infoHash) == .downloaded(
+            id: id, title: "relaunch", path: outputDir.appendingPathComponent("relaunch").path
+        ))
         #expect(await first.torrentStatus(downloadId: id) != nil)
         await first.shutdown()
         #expect(try repo.torrentState(id: id)?.seeding == true)
@@ -354,7 +422,17 @@ struct TorrentEngineTests {
         #expect(info.files.filter { !$0.isPad }.map(\.path) == ["notes.txt"])
         let magnet = try #require(TorrentInfo.magnetLink(for: metadata))
         #expect(magnet.hasPrefix("magnet:?") && magnet.contains(info.infoHash))
-        #expect(throws: TorrentError.self) { try TorrentInfo.parse(Data("not a torrent".utf8)) }
+        #expect(TorrentInfo.infoHash(ofMagnet: magnet) == info.infoHash)
+        #expect(TorrentInfo.infoHash(ofMagnet: "magnet:?dn=nothing") == nil)
+        // The shim's own words come through, not an empty message.
+        #expect {
+            try TorrentInfo.parse(Data("not a torrent".utf8))
+        } throws: { error in
+            guard case TorrentError.rejected(let message) = error else { return false }
+            return message.count > 3
+        }
+        let offer = try TorrentOffer(metadata: metadata)
+        #expect(offer.magnet == magnet && offer.info == info)
     }
 }
 

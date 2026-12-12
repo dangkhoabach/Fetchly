@@ -36,7 +36,20 @@ enum AppServices {
 
     /// Trackers see the app's name and peers its "-FE" client code.
     static var torrentSettings: TorrentSettings {
-        TorrentSettings(userAgent: "Fetchly/\(version)", peerFingerprint: TorrentSettings.fingerprint(version: version))
+        var settings = TorrentSettings(
+            userAgent: "Fetchly/\(version)", peerFingerprint: TorrentSettings.fingerprint(version: version)
+        )
+        #if DEBUG
+        // A development build tried against a seeder on this Mac stays on the
+        // loopback interface: nothing goes to the internet or the network.
+        if ProcessInfo.processInfo.environment["FETCHLY_TORRENT_LOOPBACK"] == "1" {
+            settings.interfaceName = "lo0"
+            settings.dht = false
+            settings.localDiscovery = false
+            settings.portMapping = false
+        }
+        #endif
+        return settings
     }
 
     static let channelWatcher = ChannelWatcher(

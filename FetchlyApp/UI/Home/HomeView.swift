@@ -3,7 +3,8 @@ import FetchlyCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-private func formatSize(_ bytes: Int64?) -> String {
+/// Sizes on Home's cards, in binary units as yt-dlp shows them.
+func formatSize(_ bytes: Int64?) -> String {
     guard let bytes, bytes > 0 else { return "—" }
     let mb = Double(bytes) / (1024 * 1024)
     return mb > 1024 ? String(format: "%.2f GB", mb / 1024) : String(format: "%.1f MB", mb)
@@ -42,9 +43,16 @@ struct HomeView: View {
                     batchSection
                 } else {
                     fetchSection
+                    if viewModel.loading, let note = viewModel.loadingNote {
+                        Text(note)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                     warningsSection
                     if let link = viewModel.fileLink {
                         fileSection(link)
+                    } else if let torrent = viewModel.torrent {
+                        TorrentCard(offer: torrent, viewModel: viewModel)
                     } else if let info = viewModel.info {
                         infoSection(info)
                     }
@@ -73,7 +81,9 @@ struct HomeView: View {
             case nil:
                 EmptyView()
             }
-            Button(t("home.duplicateDownloadAgain")) { Task { await viewModel.resolveDuplicate(downloadAgain: true) } }
+            if viewModel.startAfterDuplicate != nil {
+                Button(t("home.duplicateDownloadAgain")) { Task { await viewModel.resolveDuplicate(downloadAgain: true) } }
+            }
             Button(t("home.duplicateSkip"), role: .cancel) { Task { await viewModel.resolveDuplicate(downloadAgain: false) } }
         } message: {
             switch viewModel.duplicate {
@@ -220,7 +230,7 @@ struct HomeView: View {
             }
         } else {
             let isDisabled = viewModel.url.trimmingCharacters(in: .whitespaces).isEmpty
-            if viewModel.info == nil, viewModel.fileLink == nil {
+            if viewModel.info == nil, viewModel.fileLink == nil, viewModel.torrent == nil {
                 Button(t("home.fetchInfo")) { viewModel.startFetch() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)

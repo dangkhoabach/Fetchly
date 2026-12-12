@@ -20,6 +20,18 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>BitTorrent File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.bittorrent.torrent</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>List of Links</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
@@ -53,6 +65,14 @@
 				<string>fetchly</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Magnet Link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>magnet</string>
+			</array>
+		</dict>
 	</array>
 	<key>CFBundleShortVersionString</key>
 	<string>2.3.0</string>
@@ -60,6 +80,8 @@
 	<string>2.3.0</string>
 	<key>LSUIElement</key>
 	<false/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Fetchly finds torrent peers on your local network and asks your router to open a port for torrents.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>
@@ -79,6 +101,30 @@
 				<string>public.url</string>
 				<string>public.utf8-plain-text</string>
 			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>BitTorrent File</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.bittorrent.torrent</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>torrent</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-bittorrent</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 	<key>SUFeedURL</key>

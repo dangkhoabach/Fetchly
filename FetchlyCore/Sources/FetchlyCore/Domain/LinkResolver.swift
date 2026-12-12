@@ -81,10 +81,11 @@ public enum LinkResolver {
         return decide(probe, url: url)
     }
 
-    /// Web pages and stream playlists are for yt-dlp; everything else a
-    /// server sends is a file.
+    /// Web pages and stream playlists are for yt-dlp, a .torrent file is a
+    /// torrent; everything else a server sends is a file.
     static func decide(_ probe: ProbeResult, url: String) -> LinkKind {
         let type = probe.contentType?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
+        if type == "application/x-bittorrent" { return .torrent }
         let attachment = probe.contentDisposition?.lowercased().contains("attachment") == true
         let pageOrStream = ["text/html", "application/xhtml+xml", "application/vnd.apple.mpegurl",
                             "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl", "application/dash+xml"]

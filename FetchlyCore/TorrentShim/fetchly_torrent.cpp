@@ -482,6 +482,18 @@ char *ft_magnet_link(const void *torrent, size_t size) {
     }
 }
 
+bool ft_magnet_info_hash(const char *magnet, char *hash) {
+    try {
+        lt::error_code ec;
+        lt::add_torrent_params const p = lt::parse_magnet_uri(magnet, ec);
+        if (ec || (!p.info_hashes.has_v1() && !p.info_hashes.has_v2())) return false;
+        copy_text(hash, 41, hex_of(p.info_hashes.get_best()));
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 bool ft_create_torrent(const char *path, uint8_t **data, size_t *size, char *error, size_t error_size) {
     try {
         std::string const full(path);
