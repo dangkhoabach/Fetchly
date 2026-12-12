@@ -11,6 +11,9 @@ xcuserdata/
 # not committed since they're large and change with every release.
 vendor/binaries/
 
+# The torrent engine, built by scripts/build-libtorrent.sh from pinned sources.
+FetchlyCore/Binaries/
+
 # Editor directories and files
 .idea
 .DS_Store

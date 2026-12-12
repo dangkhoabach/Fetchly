@@ -1,0 +1,7 @@
+module CLibtorrentShim {
+    header "fetchly_torrent.h"
+    link "c++"
+    link framework "CoreFoundation"
+    link framework "SystemConfiguration"
+    export *
+}
