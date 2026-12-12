@@ -37,6 +37,11 @@ also watch a channel or playlist and fetch new uploads as they appear.
 - **FTP and FTPS**: `ftp://` and `ftps://` links download like any file, with pause and resume,
   the speed limits and the same sign-in as web servers (a user name and password in the link,
   else the server's anonymous sign-in, else Fetchly asks).
+- **Grab a site**: Grab a Site, in New Download's toolbar, reads a page and, as deep as you
+  choose, the pages it links to (on the same site unless you say otherwise), then lists the images, documents, audio, video and archives they
+  link to. It follows the site's `robots.txt`, waits a moment between pages and reads at most
+  200 pages. The files you pick go in a folder named after the site, then the folders of their
+  address; files downloaded before are skipped.
 - yt-dlp updates itself in the background, independently of the app's own releases. The
   update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
 - Notifications, a menu bar panel with the downloads in progress and those waiting, light and

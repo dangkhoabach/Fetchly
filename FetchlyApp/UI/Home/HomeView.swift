@@ -21,6 +21,7 @@ struct HomeView: View {
     @State private var viewModel = HomeViewModel()
     @Bindable private var navigation = AppNavigationState.shared
     @FocusState private var linkFieldFocused: Bool
+    @State private var showSiteGrabber = false
 
     var body: some View {
         ScrollView {
@@ -61,6 +62,7 @@ struct HomeView: View {
             .padding(24)
         }
         .frame(minWidth: 480, minHeight: 360)
+        .sheet(isPresented: $showSiteGrabber) { SiteGrabberView() }
         .confirmationDialog(
             duplicateTitle, isPresented: Binding(
                 get: { viewModel.duplicate != nil },
@@ -109,6 +111,11 @@ struct HomeView: View {
                         viewModel.batchItems = []
                     } label: {
                         Label(t("home.batchMode"), systemImage: viewModel.batchMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle")
+                    }
+                    Button {
+                        showSiteGrabber = true
+                    } label: {
+                        Label(t("siteGrab.open"), systemImage: "square.stack.3d.down.right")
                     }
                 }
             }
