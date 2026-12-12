@@ -53,12 +53,14 @@ public actor TorrentEngine: DownloadEngine {
     }
 
     private let store: any TorrentStateStore
+    /// Where libtorrent runs; it also reads .torrent files.
+    nonisolated let backend: any TorrentBackend
     private let timing: Timing
     private var settings: TorrentSettings
     /// Bytes per second that the app's own conditions allow, such as the
     /// slow speed of a schedule; nil for no limit.
     private var speedLimit: Int64?
-    private var session: TorrentSession?
+    private var session: (any TorrentSessionHandle)?
     private var ticker: Task<Void, Never>?
     private var idleSince: ContinuousClock.Instant?
     private var seedingHeld = false
@@ -68,12 +70,13 @@ public actor TorrentEngine: DownloadEngine {
     private var probes: [Int64: (continuation: CheckedContinuation<Data, any Error>, deadline: ContinuousClock.Instant)] = [:]
     private var nextProbeId: Int64 = -1
 
-    public init(store: any TorrentStateStore, settings: TorrentSettings = TorrentSettings()) {
-        self.init(store: store, settings: settings, timing: Timing())
+    public init(store: any TorrentStateStore, settings: TorrentSettings = TorrentSettings(), backend: any TorrentBackend) {
+        self.init(store: store, settings: settings, backend: backend, timing: Timing())
     }
 
-    init(store: any TorrentStateStore, settings: TorrentSettings, timing: Timing) {
+    init(store: any TorrentStateStore, settings: TorrentSettings, backend: any TorrentBackend, timing: Timing) {
         self.store = store
+        self.backend = backend
         self.settings = settings
         self.timing = timing
         var continuation: AsyncStream<EngineEvent>.Continuation!
@@ -208,8 +211,9 @@ public actor TorrentEngine: DownloadEngine {
             drop(id, deleteFiles: false)
         }
         guard let state = try? store.torrentState(id: id) else { return }
-        if !state.completed, let metadata = state.metadata, let folder = try? store.request(id: id)?.outputDir {
-            Self.removeFiles(of: metadata, in: folder)
+        if !state.completed, let metadata = state.metadata, let info = try? backend.parse(metadata),
+           let folder = try? store.request(id: id)?.outputDir {
+            Self.removeFiles(of: info, in: folder)
         }
         try? store.clearTorrentState(id: id)
     }
@@ -242,7 +246,7 @@ public actor TorrentEngine: DownloadEngine {
     /// keeps them for later starts.
     public func setTrackers(id: Int64, _ trackers: [(url: String, tier: Int)]) {
         guard let session, let torrent = torrents[id] else { return }
-        session.setTrackers(id: id, trackers)
+        session.setTrackers(id: id, trackers.map { TorrentTrackerEntry(url: $0.url, tier: $0.tier) })
         if torrent.phase == .downloading || torrent.phase == .seeding { requestResumeData(id, from: session) }
     }
 
@@ -316,7 +320,7 @@ public actor TorrentEngine: DownloadEngine {
         for id in ids where torrents[id] == nil {
             guard let state = try? store.torrentState(id: id), state.completed, let metadata = state.metadata,
                   let request = try? store.request(id: id),
-                  let info = try? TorrentInfo.parse(metadata),
+                  let info = try? backend.parse(metadata),
                   FileManager.default.fileExists(atPath: Self.outputPath(of: info.files, name: info.name, in: request.outputDir))
             else {
                 // Its files went, or the row: nothing left to share.
@@ -391,9 +395,9 @@ public actor TorrentEngine: DownloadEngine {
 
     // MARK: - Session
 
-    private func openSession() throws -> TorrentSession {
+    private func openSession() throws -> any TorrentSessionHandle {
         if let session { return session }
-        guard let session = TorrentSession(settings: effectiveSettings) else { throw TorrentError.sessionUnavailable }
+        let session = try backend.openSession(effectiveSettings)
         self.session = session
         idleSince = nil
         if ticker == nil {
@@ -474,7 +478,7 @@ public actor TorrentEngine: DownloadEngine {
         return false
     }
 
-    private func handle(_ alert: TorrentAlert, in session: TorrentSession) {
+    private func handle(_ alert: TorrentAlert, in session: any TorrentSessionHandle) {
         switch alert {
         case .metadata(let id) where probes[id] != nil:
             if let data = session.torrentFile(id: id) {
@@ -486,7 +490,7 @@ public actor TorrentEngine: DownloadEngine {
             endProbe(id, with: .failure(TorrentError.rejected(message)))
         case .metadata(let id):
             guard torrents[id] != nil, let data = session.torrentFile(id: id),
-                  let info = try? TorrentInfo.parse(data)
+                  let info = try? backend.parse(data)
             else { return }
             try? store.saveTorrentMetadata(id: id, data, infoHash: info.infoHash, name: info.name)
         case .finished(let id):
@@ -526,6 +530,36 @@ public actor TorrentEngine: DownloadEngine {
             moveEnded(id)
         case .listenFailed:
             break
+        case .sessionLost:
+            loseSession()
+        }
+    }
+
+    /// The torrent service stopped, and every torrent of the session with it.
+    /// Downloading ones fail and continue from their last resume data when
+    /// started again; seeding ones keep their flag and seed again at the
+    /// next launch, so a peer that brings the service down can't do it again
+    /// at once. The next torrent opens a new session.
+    private func loseSession() {
+        session = nil
+        let message = "The torrent engine stopped unexpectedly"
+        let lostProbes = probes
+        probes = [:]
+        for probe in lostProbes.values {
+            probe.continuation.resume(throwing: TorrentError.rejected(message))
+        }
+        let lost = torrents
+        torrents = [:]
+        for (id, torrent) in lost {
+            torrent.move?.continuation.resume(throwing: TorrentError.rejected(message))
+            switch torrent.phase {
+            case .downloading, .finishing:
+                eventsContinuation.yield(.failed(id: id, message: message))
+            case .pausing:
+                eventsContinuation.yield(.paused(id: id))
+            case .seeding, .stopping:
+                try? store.appendLog(id: id, .failed, detail: message, at: Date())
+            }
         }
     }
 
@@ -548,7 +582,7 @@ public actor TorrentEngine: DownloadEngine {
         )
     }
 
-    private func requestResumeData(_ id: Int64, from session: TorrentSession) {
+    private func requestResumeData(_ id: Int64, from session: any TorrentSessionHandle) {
         torrents[id]?.pendingSaves += 1
         session.saveResume(id: id)
     }
@@ -560,7 +594,7 @@ public actor TorrentEngine: DownloadEngine {
         requestResumeData(id, from: session)
     }
 
-    private func resumeDataArrived(_ id: Int64, in session: TorrentSession) {
+    private func resumeDataArrived(_ id: Int64, in session: any TorrentSessionHandle) {
         guard let torrent = torrents[id] else { return }
         torrents[id]?.pendingSaves = max(0, torrent.pendingSaves - 1)
         // An earlier save may answer first; the last one is the newest.
@@ -569,7 +603,7 @@ public actor TorrentEngine: DownloadEngine {
     }
 
     /// The phase that waited for resume data moves on.
-    private func resumeDataSettled(_ id: Int64, in session: TorrentSession) {
+    private func resumeDataSettled(_ id: Int64, in session: any TorrentSessionHandle) {
         guard let torrent = torrents[id], torrent.waitingSince != nil else { return }
         torrents[id]?.waitingSince = nil
         // Moving files: it goes on once they are in the new folder.
@@ -587,7 +621,7 @@ public actor TorrentEngine: DownloadEngine {
         }
     }
 
-    private func complete(_ id: Int64, _ torrent: Torrent, in session: TorrentSession) {
+    private func complete(_ id: Int64, _ torrent: Torrent, in session: any TorrentSessionHandle) {
         let files = session.files(id: id).filter { !$0.isPad }
         let folder = torrent.request.outputDir
         if let source = URL(string: torrent.request.url) {
@@ -661,8 +695,7 @@ public actor TorrentEngine: DownloadEngine {
 
     /// Deletes the files a torrent wrote in `folder`, its part file, and the
     /// folders it made that are empty now. Only paths inside `folder`.
-    static func removeFiles(of metadata: Data, in folder: String) {
-        guard let info = try? TorrentInfo.parse(metadata) else { return }
+    static func removeFiles(of info: TorrentInfo, in folder: String) {
         for name in ownNames(info, in: folder) {
             try? FileManager.default.removeItem(at: URL(fileURLWithPath: folder).appendingPathComponent(name))
         }
@@ -672,8 +705,7 @@ public actor TorrentEngine: DownloadEngine {
     /// Moves the files a torrent wrote, and its part file, from one folder
     /// to another, and removes the folders it leaves empty. Nothing moves
     /// when a file of the same name is already in `target`.
-    static func moveFiles(of metadata: Data, from source: String, to target: String) throws {
-        let info = try TorrentInfo.parse(metadata)
+    static func moveFiles(of info: TorrentInfo, from source: String, to target: String) throws {
         let from = URL(fileURLWithPath: source), to = URL(fileURLWithPath: target)
         let names = ownNames(info, in: source).filter {
             FileManager.default.fileExists(atPath: from.appendingPathComponent($0).path)

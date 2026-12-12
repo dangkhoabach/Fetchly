@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D0DCFD100329AE73CBDE487C /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41D885695991F4D461A7348A /* main.swift */; };
+		06F8E17CD1893594A2F5F7EC /* FetchlyTorrent in Frameworks */ = {isa = PBXBuildFile; productRef = FFD4B22CAE401397706F62EA /* FetchlyTorrent */; };
+		197CA0D816A9E3DF92E21B71 /* FetchlyTorrentService.xpc in Embed XPC Services */ = {isa = PBXBuildFile; fileRef = 1709104CA2FECCF8FD18FA02 /* FetchlyTorrentService.xpc */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		52D979067D2BCAA8FC68B1FC /* THIRD-PARTY-NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = 83E2B79F131346D53A2EBB27 /* THIRD-PARTY-NOTICES.md */; };
 		198D02ACC4EDA81E2F60942C /* TorrentInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87626FEDBFB78A6D0CB814FF /* TorrentInspector.swift */; };
 		41D549DEB4E7BD5B8E6E2C0C /* TorrentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D265BF8781A050994F49ECD6 /* TorrentActions.swift */; };
@@ -75,6 +78,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		2C6B691BA3050601C96C2433 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F5191D8C588B79484A3BBBCA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A9D1D223262C8D1EED48081;
+			remoteInfo = FetchlyTorrentService;
+		};
 		6EEF762E263604895CC83513 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = F5191D8C588B79484A3BBBCA /* Project object */;
@@ -85,6 +95,17 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		20404B8BB720AFE210FF8480 /* Embed XPC Services */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/XPCServices";
+			dstSubfolderSpec = 16;
+			files = (
+				197CA0D816A9E3DF92E21B71 /* FetchlyTorrentService.xpc in Embed XPC Services */,
+			);
+			name = "Embed XPC Services";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		372E63E811923E4AF4A63F22 /* Embed Helpers */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -99,6 +120,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		41D885695991F4D461A7348A /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		FA8D24FEDF282403589BB55A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1709104CA2FECCF8FD18FA02 /* FetchlyTorrentService.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = FetchlyTorrentService.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		83E2B79F131346D53A2EBB27 /* THIRD-PARTY-NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "THIRD-PARTY-NOTICES.md"; sourceTree = SOURCE_ROOT; };
 		87626FEDBFB78A6D0CB814FF /* TorrentInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentInspector.swift; sourceTree = "<group>"; };
 		D265BF8781A050994F49ECD6 /* TorrentActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentActions.swift; sourceTree = "<group>"; };
@@ -168,6 +192,14 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		B088D9E9910D9057AA294BD0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				06F8E17CD1893594A2F5F7EC /* FetchlyTorrent in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9C187F5E235DA671B2FC5167 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -187,6 +219,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		02C4972C9B416A928C1383A7 /* FetchlyTorrentService */ = {
+			isa = PBXGroup;
+			children = (
+				41D885695991F4D461A7348A /* main.swift */,
+				FA8D24FEDF282403589BB55A /* Info.plist */,
+			);
+			path = FetchlyTorrentService;
+			sourceTree = "<group>";
+		};
 		2CF58B17B8B4BDEBCF4B62A9 /* FetchlyHost */ = {
 			isa = PBXGroup;
 			children = (
@@ -287,6 +328,7 @@
 			children = (
 				E260D5E7073BF80F746E8D94 /* FetchlyApp */,
 				2CF58B17B8B4BDEBCF4B62A9 /* FetchlyHost */,
+				02C4972C9B416A928C1383A7 /* FetchlyTorrentService */,
 				7854C7616E85D4B05AC33D8A /* Packages */,
 				83E2B79F131346D53A2EBB27 /* THIRD-PARTY-NOTICES.md */,
 				BA5A756168DCB7595FFEB3AA /* Products */,
@@ -298,6 +340,7 @@
 			children = (
 				6A900F0B3FB665F562B93429 /* FetchlyApp.app */,
 				0AAB975AEECBDC23DD1864F6 /* fetchly-host */,
+				1709104CA2FECCF8FD18FA02 /* FetchlyTorrentService.xpc */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -374,6 +417,25 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2A9D1D223262C8D1EED48081 /* FetchlyTorrentService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 45CF26881D9F2E2A9CCF1600 /* Build configuration list for PBXNativeTarget "FetchlyTorrentService" */;
+			buildPhases = (
+				1FE55697176D4E43B1B1B562 /* Sources */,
+				B088D9E9910D9057AA294BD0 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FetchlyTorrentService;
+			packageProductDependencies = (
+				FFD4B22CAE401397706F62EA /* FetchlyTorrent */,
+			);
+			productName = FetchlyTorrentService;
+			productReference = 1709104CA2FECCF8FD18FA02 /* FetchlyTorrentService.xpc */;
+			productType = "com.apple.product-type.xpc-service";
+		};
 		B3D17616C629BB84886E1F81 /* FetchlyHost */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 7295BDD5BF6358FE1CDB1DFD /* Build configuration list for PBXNativeTarget "FetchlyHost" */;
@@ -399,11 +461,13 @@
 				9D133A7ED3F3B51F4758F922 /* Frameworks */,
 				25EB305DD8922A79E8093FEB /* Bundle yt-dlp/ffmpeg sidecar binaries */,
 				372E63E811923E4AF4A63F22 /* Embed Helpers */,
+				20404B8BB720AFE210FF8480 /* Embed XPC Services */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				6006F8597E150E9561AAC94C /* PBXTargetDependency */,
+				8A27C91D11D362A3B3070485 /* PBXTargetDependency */,
 			);
 			name = FetchlyApp;
 			packageProductDependencies = (
@@ -429,6 +493,9 @@
 					B3D17616C629BB84886E1F81 = {
 						ProvisioningStyle = Automatic;
 					};
+					2A9D1D223262C8D1EED48081 = {
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 67463BAEBAA11F023148994F /* Build configuration list for PBXProject "Fetchly" */;
@@ -452,6 +519,7 @@
 			targets = (
 				1D40F767EFF9478B49625DD1 /* FetchlyApp */,
 				B3D17616C629BB84886E1F81 /* FetchlyHost */,
+				2A9D1D223262C8D1EED48081 /* FetchlyTorrentService */,
 			);
 		};
 /* End PBXProject section */
@@ -495,6 +563,14 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1FE55697176D4E43B1B1B562 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0DCFD100329AE73CBDE487C /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C465D8EDB848B4D6CF14195A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -568,6 +644,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		8A27C91D11D362A3B3070485 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A9D1D223262C8D1EED48081 /* FetchlyTorrentService */;
+			targetProxy = 2C6B691BA3050601C96C2433 /* PBXContainerItemProxy */;
+		};
 		6006F8597E150E9561AAC94C /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = B3D17616C629BB84886E1F81 /* FetchlyHost */;
@@ -576,6 +657,30 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		D78F83980EE4B813D040BB2D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = FetchlyTorrentService/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.dangkhoabach.dkb-downloader.torrent";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		13EA3931C9EA3F6C673E3987 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEPLOYMENT_POSTPROCESSING = YES;
+				INFOPLIST_FILE = FetchlyTorrentService/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.dangkhoabach.dkb-downloader.torrent";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				STRIP_STYLE = all;
+			};
+			name = Release;
+		};
 		33B2A3D8E4C1ACD3DD6A9006 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -755,6 +860,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		45CF26881D9F2E2A9CCF1600 /* Build configuration list for PBXNativeTarget "FetchlyTorrentService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D78F83980EE4B813D040BB2D /* Debug */,
+				13EA3931C9EA3F6C673E3987 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		7295BDD5BF6358FE1CDB1DFD /* Build configuration list for PBXNativeTarget "FetchlyHost" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -803,6 +917,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		FFD4B22CAE401397706F62EA /* FetchlyTorrent */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FetchlyTorrent;
+		};
 		90268290BF21C1BD64371BE2 /* FetchlyCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FetchlyCore;

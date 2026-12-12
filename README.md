@@ -72,7 +72,10 @@ and updates, and moves itself from `MediaCatch.app` to `Fetchly.app` the first t
   Sparkle.
 - **The torrent engine**: [libtorrent](https://libtorrent.org/) 2.1 behind a small C wrapper,
   linked statically, with Boost and OpenSSL. One session runs every torrent; the app's own queue
-  decides which ones download.
+  decides which ones download. libtorrent runs in an XPC service inside the app
+  (`FetchlyTorrentService`, package target `FetchlyTorrent`), so a crash or a hostile peer ends the
+  service, not the app: torrents that were downloading stop with an error and continue from their
+  saved state when tried again.
 - yt-dlp and ffmpeg are bundled in `Contents/Resources/bin`. See
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses: yt-dlp is public domain
   (Unlicense), the bundled ffmpeg build is GPL v3 and the notice carries the offer of its

@@ -11,9 +11,9 @@ public struct TorrentOffer: Sendable, Equatable {
     /// libtorrent reads no larger .torrent file.
     static let maxFileSize = 10 << 20
 
-    public init(metadata: Data, magnet: String? = nil) throws {
-        let info = try TorrentInfo.parse(metadata)
-        guard let link = magnet ?? TorrentInfo.magnetLink(for: metadata) else {
+    public init(metadata: Data, magnet: String? = nil, backend: any TorrentBackend) throws {
+        let info = try backend.parse(metadata)
+        guard let link = magnet ?? backend.magnetLink(for: metadata) else {
             throw TorrentError.rejected("The torrent has no info-hash")
         }
         self.metadata = metadata
@@ -23,11 +23,13 @@ public struct TorrentOffer: Sendable, Equatable {
 
     /// A .torrent file on disk or on a web server. Web requests send
     /// `userAgent` and `headers`, such as a server rule's cookie.
-    public static func read(from url: URL, userAgent: String, headers: [String: String] = [:]) async throws -> TorrentOffer {
+    public static func read(
+        from url: URL, userAgent: String, headers: [String: String] = [:], backend: any TorrentBackend
+    ) async throws -> TorrentOffer {
         if url.isFileURL {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             guard size <= maxFileSize else { throw TorrentError.tooLarge }
-            return try TorrentOffer(metadata: try Data(contentsOf: url))
+            return try TorrentOffer(metadata: try Data(contentsOf: url), backend: backend)
         }
         var request = URLRequest(url: url, timeoutInterval: 30)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
@@ -42,6 +44,6 @@ public struct TorrentOffer: Sendable, Equatable {
             data.append(byte)
             if data.count > maxFileSize { throw TorrentError.tooLarge }
         }
-        return try TorrentOffer(metadata: data)
+        return try TorrentOffer(metadata: data, backend: backend)
     }
 }

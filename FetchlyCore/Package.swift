@@ -5,7 +5,10 @@ let package = Package(
     name: "FetchlyCore",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "FetchlyCore", targets: ["FetchlyCore"])
+        .library(name: "FetchlyCore", targets: ["FetchlyCore"]),
+        // libtorrent, for the app's torrent service only: the app itself
+        // reaches it through FetchlyCore's ServiceTorrentBackend.
+        .library(name: "FetchlyTorrent", targets: ["FetchlyTorrent"]),
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0")
@@ -13,10 +16,14 @@ let package = Package(
     targets: [
         // libtorrent behind a C header, built by scripts/build-libtorrent.sh.
         .binaryTarget(name: "CLibtorrentShim", path: "Binaries/CLibtorrentShim.xcframework"),
+        // What the app and its torrent service share: the torrent types and
+        // the requests between them. Small, so the service stays small.
+        .target(name: "FetchlyTorrentProtocol"),
         .target(
             name: "FetchlyCore",
-            dependencies: [.product(name: "GRDB", package: "GRDB.swift"), "CLibtorrentShim"]
+            dependencies: [.product(name: "GRDB", package: "GRDB.swift"), "FetchlyTorrentProtocol"]
         ),
-        .testTarget(name: "FetchlyCoreTests", dependencies: ["FetchlyCore"]),
+        .target(name: "FetchlyTorrent", dependencies: ["FetchlyTorrentProtocol", "CLibtorrentShim"]),
+        .testTarget(name: "FetchlyCoreTests", dependencies: ["FetchlyCore", "FetchlyTorrent"]),
     ]
 )

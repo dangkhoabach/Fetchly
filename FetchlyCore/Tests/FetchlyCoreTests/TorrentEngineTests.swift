@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 import Testing
 @testable import FetchlyCore
+@testable import FetchlyTorrent
 
 /// The torrent engine against a second libtorrent session that seeds made-up
 /// files. Both sessions use only the loopback interface, without trackers,
@@ -79,7 +80,8 @@ struct TorrentEngineTests {
 
     private func harness(
         _ swarm: Swarm, storeMetadata: Bool, priorities: [UInt8]? = nil, sequential: Bool? = nil,
-        settings: TorrentSettings = loopback(), magnetSuffix: String = ""
+        settings: TorrentSettings = loopback(), magnetSuffix: String = "",
+        backend: any TorrentBackend = LibtorrentBackend()
     ) throws -> Harness {
         let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
         let magnet = try #require(TorrentInfo.magnetLink(for: swarm.metadata)) + magnetSuffix
@@ -91,7 +93,7 @@ struct TorrentEngineTests {
         if storeMetadata {
             try repo.saveTorrentMetadata(id: id, swarm.metadata, infoHash: swarm.info.infoHash, name: swarm.info.name)
         }
-        let engine = TorrentEngine(store: repo, settings: settings, timing: Self.timing)
+        let engine = TorrentEngine(store: repo, settings: settings, backend: backend, timing: Self.timing)
         let log = EventLog(engine.events)
         return Harness(repo: repo, engine: engine, log: log, job: DownloadJob(id: id, request: request, workDir: root))
     }
@@ -430,12 +432,12 @@ struct TorrentEngineTests {
         try FileManager.default.createDirectory(at: target.appendingPathComponent("set"), withIntermediateDirectories: true)
         try Data("mine".utf8).write(to: target.appendingPathComponent("set/a.bin"))
         #expect(throws: TorrentError.self) {
-            try TorrentEngine.moveFiles(of: metadata, from: self.outputDir.path, to: target.path)
+            try TorrentEngine.moveFiles(of: info, from: self.outputDir.path, to: target.path)
         }
         #expect(FileManager.default.fileExists(atPath: outputDir.appendingPathComponent("set/a.bin").path))
         try FileManager.default.removeItem(at: target)
 
-        try TorrentEngine.moveFiles(of: metadata, from: outputDir.path, to: target.path)
+        try TorrentEngine.moveFiles(of: info, from: outputDir.path, to: target.path)
         #expect(try FileManager.default.contentsOfDirectory(atPath: outputDir.path).isEmpty)
         let moved = try FileManager.default.subpathsOfDirectory(atPath: target.path).sorted()
         #expect(moved == ["." + info.infoHash + ".parts", "set", "set/a.bin"])
@@ -494,7 +496,7 @@ struct TorrentEngineTests {
         let id = try repo.insertQueued(request: request, kind: .torrent, engine: "libtorrent")
         let info = try TorrentInfo.parse(metadata)
         try repo.saveTorrentMetadata(id: id, metadata, infoHash: info.infoHash, name: info.name)
-        let engine = TorrentEngine(store: repo, settings: Self.loopback(ratio: 0), timing: Self.timing)
+        let engine = TorrentEngine(store: repo, settings: Self.loopback(ratio: 0), backend: LibtorrentBackend(), timing: Self.timing)
         let log = EventLog(engine.events)
 
         try await engine.start(DownloadJob(id: id, request: request, workDir: root))
@@ -575,19 +577,19 @@ struct TorrentEngineTests {
         let saved = source.appendingPathComponent("web.torrent")
         try metadata.write(to: saved)
 
-        let fromDisk = try await TorrentOffer.read(from: saved, userAgent: "Fetchly/test")
+        let fromDisk = try await TorrentOffer.read(from: saved, userAgent: "Fetchly/test", backend: LibtorrentBackend())
         #expect(fromDisk.metadata == metadata)
         var behavior = TestHTTPServer.Behavior()
         behavior.contentType = "application/x-bittorrent"
         let server = try TestHTTPServer(body: metadata, behavior: behavior)
         defer { server.stop() }
-        let fromWeb = try await TorrentOffer.read(from: server.url, userAgent: "Fetchly/test")
+        let fromWeb = try await TorrentOffer.read(from: server.url, userAgent: "Fetchly/test", backend: LibtorrentBackend())
         #expect(fromWeb == fromDisk)
         #expect(fromWeb.magnet == TorrentInfo.magnetLink(for: metadata))
 
         let junk = try TestHTTPServer(body: Data("<html></html>".utf8))
         defer { junk.stop() }
-        await #expect(throws: TorrentError.self) { try await TorrentOffer.read(from: junk.url, userAgent: "Fetchly/test") }
+        await #expect(throws: TorrentError.self) { try await TorrentOffer.read(from: junk.url, userAgent: "Fetchly/test", backend: LibtorrentBackend()) }
     }
 
     // MARK: - Through the manager
@@ -602,7 +604,8 @@ struct TorrentEngineTests {
         func manager() -> DownloadManager {
             DownloadManager(
                 ytdlpURL: URL(fileURLWithPath: "/usr/bin/false"), ffmpegURL: nil, downloadRepo: repo,
-                partialsDirectory: root.appendingPathComponent("partials"), torrentSettings: Self.loopback()
+                partialsDirectory: root.appendingPathComponent("partials"), torrentSettings: Self.loopback(),
+                torrentBackend: LibtorrentBackend()
             )
         }
         // The seeder's address in the link stands in for trackers and DHT.
@@ -670,7 +673,7 @@ struct TorrentEngineTests {
         try Data("other".utf8).write(to: outputDir.appendingPathComponent("other.txt"))
         try Data(count: 10).write(to: outputDir.appendingPathComponent("." + info.infoHash + ".parts"))
 
-        TorrentEngine.removeFiles(of: metadata, in: outputDir.path)
+        TorrentEngine.removeFiles(of: info, in: outputDir.path)
         let left = try FileManager.default.subpathsOfDirectory(atPath: outputDir.path).sorted()
         #expect(left == ["other.txt", "set", "set/note.txt"])
     }
@@ -729,9 +732,90 @@ struct TorrentEngineTests {
             guard case TorrentError.rejected(let message) = error else { return false }
             return message.count > 3
         }
-        let offer = try TorrentOffer(metadata: metadata)
+        let offer = try TorrentOffer(metadata: metadata, backend: LibtorrentBackend())
         #expect(offer.magnet == magnet && offer.info == info)
         #expect(try TorrentInfo.parse(TorrentInfo.create(path: file.path, isPrivate: true)).isPrivate)
+    }
+
+    // MARK: - Service
+
+    /// Through the same encoded requests as the app's torrent service: the
+    /// torrent downloads, the inspector's details arrive, and .torrent files
+    /// read the same.
+    @Test func aTorrentDownloadsThroughTheService() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "set", files: ["a.bin": 2 << 20, "b.bin": 1 << 20], upload: 512 << 10)
+        let backend = ServiceTorrentBackend(transport: LocalTransport())
+        #expect(try backend.parse(swarm.metadata) == swarm.info)
+        #expect(backend.magnetLink(for: swarm.metadata) == TorrentInfo.magnetLink(for: swarm.metadata))
+        #expect(throws: TorrentError.self) { try backend.parse(Data("not a torrent".utf8)) }
+        let harness = try harness(swarm, storeMetadata: true, settings: Self.loopback(ratio: 0), backend: backend)
+
+        try await harness.engine.start(harness.job)
+        try await until("the details arrived") {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            guard let details = await harness.engine.details(id: harness.id) else { return false }
+            return details.files.count == 2 && !details.pieces.isEmpty && !details.peers.isEmpty
+        }
+        let end = await event(harness, swarm, Self.ended)
+        #expect(end == .completed(id: harness.id, outputPath: outputDir.appendingPathComponent("set").path))
+        try expectSameFiles(swarm)
+        #expect(try harness.repo.torrentState(id: harness.id)?.resumeData != nil)
+    }
+
+    /// The service going away fails the download, not the app. The next
+    /// start opens a new session and finishes with the same bytes.
+    @Test func aLostServiceFailsTheTorrentAndANewSessionFinishesIt() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "slow.bin", single: 4 << 20, upload: 1 << 20)
+        let transport = LocalTransport()
+        let harness = try harness(
+            swarm, storeMetadata: true, settings: Self.loopback(ratio: 0), backend: ServiceTorrentBackend(transport: transport)
+        )
+
+        try await harness.engine.start(harness.job)
+        try await until("a part arrived") {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            return (await harness.engine.snapshot(id: harness.id)?.downloadedBytes ?? 0) > 1 << 20
+        }
+        transport.crash()
+        let failed = await event(harness, swarm, Self.ended)
+        #expect(failed == .failed(id: harness.id, message: "The torrent engine stopped unexpectedly"))
+        #expect(await !harness.engine.hasSession)
+
+        await harness.log.clear()
+        try await harness.engine.start(harness.job)
+        let end = await event(harness, swarm, Self.ended)
+        #expect(end == .completed(id: harness.id, outputPath: outputDir.appendingPathComponent("slow.bin").path))
+        try expectSameFiles(swarm)
+    }
+}
+
+/// The torrent service in this process, behind the same encoding as XPC.
+final class LocalTransport: TorrentServiceTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler = TorrentServiceHandler()
+    private var restarts = 0
+
+    var generation: Int {
+        lock.withLock { restarts }
+    }
+
+    func send(_ request: Data) -> Data? {
+        lock.withLock { handler }.handle(request)
+    }
+
+    /// As if the service crashed: its sessions are gone, and the next call
+    /// reaches a new one.
+    func crash() {
+        let old = lock.withLock {
+            defer {
+                handler = TorrentServiceHandler()
+                restarts += 1
+            }
+            return handler
+        }
+        old.closeAll()
     }
 }
 

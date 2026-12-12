@@ -237,7 +237,7 @@ final class HomeViewModel {
     /// one already in the queue is shown there instead, since libtorrent
     /// holds a torrent only once.
     private func loadTorrent(_ link: String) async {
-        if let hash = TorrentInfo.infoHash(ofMagnet: link),
+        if let hash = AppServices.downloadManager.torrentBackend.infoHash(ofMagnet: link),
            let found = try? AppServices.downloadRepo.duplicate(ofTorrent: hash), case .inQueue = found {
             duplicate = found
             startAfterDuplicate = nil

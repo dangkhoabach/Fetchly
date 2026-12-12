@@ -139,6 +139,7 @@ public actor DownloadManager {
     ///     back in the queue instead of waiting paused for Resume.
     ///   - freeSpace: bytes free on the disk of a folder; nil when unknown.
     ///   - torrentSettings: how the torrent session runs.
+    ///   - torrentBackend: where libtorrent runs; the app's torrent service.
     public init(
         ytdlpURL: URL, ffmpegURL: URL?, downloadRepo: DownloadRepository, maxConcurrent: Int = 3,
         partialsDirectory: URL = FileManager.default.temporaryDirectory
@@ -146,7 +147,8 @@ public actor DownloadManager {
         userAgent: String = "Fetchly (Macintosh; macOS)", httpConnections: Int? = nil,
         perHostConnections: Int = 8, httpCredentials: (any HTTPCredentialProvider)? = nil,
         resumeInterrupted: Bool = false, freeSpace: @escaping @Sendable (String) -> Int64? = DownloadManager.volumeFreeSpace,
-        torrentSettings: TorrentSettings = TorrentSettings()
+        torrentSettings: TorrentSettings = TorrentSettings(),
+        torrentBackend: any TorrentBackend = ServiceTorrentBackend(xpcServiceName: ServiceTorrentBackend.appServiceName)
     ) {
         self.downloadRepo = downloadRepo
         self.freeSpace = freeSpace
@@ -155,7 +157,7 @@ public actor DownloadManager {
             perHostConnections: perHostConnections, credentials: httpCredentials
         )
         self.httpEngine = httpEngine
-        let torrentEngine = TorrentEngine(store: downloadRepo, settings: torrentSettings)
+        let torrentEngine = TorrentEngine(store: downloadRepo, settings: torrentSettings, backend: torrentBackend)
         self.torrentEngine = torrentEngine
         self.mediaEngine = MediaPipeline(ytdlpURL: ytdlpURL, ffmpegURL: ffmpegURL, http: httpEngine) { id, kind, detail in
             try? downloadRepo.appendLog(id: id, kind, detail: detail)
@@ -194,6 +196,11 @@ public actor DownloadManager {
         await torrentEngine.setSpeedLimit(bytesPerSecond)
     }
 
+    /// Where libtorrent runs; it also reads .torrent files and magnet links.
+    public nonisolated var torrentBackend: any TorrentBackend {
+        torrentEngine.backend
+    }
+
     public func setTorrentSettings(_ settings: TorrentSettings) async {
         await torrentEngine.apply(settings)
     }
@@ -211,10 +218,10 @@ public actor DownloadManager {
     ) async throws -> TorrentOffer {
         if link.lowercased().hasPrefix("magnet:") {
             let metadata = try await torrentEngine.fetchMetadata(magnet: link, timeout: timeout)
-            return try TorrentOffer(metadata: metadata, magnet: link)
+            return try TorrentOffer(metadata: metadata, magnet: link, backend: torrentEngine.backend)
         }
         guard let url = URL(string: link) else { throw TorrentError.rejected("Not a torrent link") }
-        return try await TorrentOffer.read(from: url, userAgent: userAgent, headers: headers)
+        return try await TorrentOffer.read(from: url, userAgent: userAgent, headers: headers, backend: torrentEngine.backend)
     }
 
     /// A torrent in the session, running or seeding; nil otherwise.
@@ -243,7 +250,7 @@ public actor DownloadManager {
     public func torrentDetails(downloadId: Int64) async -> TorrentDetails? {
         if let details = await torrentEngine.details(id: downloadId) { return details }
         guard let state = try? downloadRepo.torrentState(id: downloadId), let metadata = state.metadata,
-              let info = try? TorrentInfo.parse(metadata)
+              let info = try? torrentEngine.backend.parse(metadata)
         else { return nil }
         let priorities = (try? downloadRepo.request(id: downloadId))?.filePriorities
         let files = info.files.enumerated().map { index, file in
@@ -309,8 +316,9 @@ public actor DownloadManager {
         moving.insert(downloadId)
         defer { moving.remove(downloadId) }
         if let metadata = try downloadRepo.torrentState(id: downloadId)?.metadata {
+            let info = try torrentEngine.backend.parse(metadata)
             let source = request.outputDir
-            try await Task.detached { try TorrentEngine.moveFiles(of: metadata, from: source, to: folder) }.value
+            try await Task.detached { try TorrentEngine.moveFiles(of: info, from: source, to: folder) }.value
         }
         try downloadRepo.relocate(id: downloadId, outputDir: folder)
         // It may have been queued meanwhile.
@@ -385,7 +393,7 @@ public actor DownloadManager {
         case .media: "ytdlp"
         case .torrent: "libtorrent"
         }
-        let info = try torrentMetadata.map(TorrentInfo.parse)
+        let info = try torrentMetadata.map(torrentEngine.backend.parse)
         let downloadId = try downloadRepo.insertQueued(request: request, kind: kind, engine: engineName)
         if let torrentMetadata, let info {
             try downloadRepo.saveTorrentMetadata(id: downloadId, torrentMetadata, infoHash: info.infoHash, name: info.name)
