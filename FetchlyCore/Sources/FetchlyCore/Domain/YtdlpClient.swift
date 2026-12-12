@@ -23,6 +23,17 @@ public enum YtdlpError: Error, Equatable, Sendable {
     case timedOut
 }
 
+/// Rows and alerts show an error with `"\(error)"`: this makes that yt-dlp's
+/// own words instead of the case name with escaped quotes around them.
+extension YtdlpError: CustomStringConvertible {
+    public var description: String {
+        switch self {
+        case .processFailed(let message): message
+        case .timedOut: "yt-dlp took too long and was stopped"
+        }
+    }
+}
+
 /// Wraps the yt-dlp binary for the "run to completion and parse JSON"
 /// operations — mirrors `ytdlp.rs`'s `fetch_video_info`/`dump_playlist`/
 /// `expand_playlist`. Long-running downloads with a live progress stream are

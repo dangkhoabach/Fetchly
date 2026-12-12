@@ -23,6 +23,14 @@ struct YtdlpClientRunTests {
         #expect(output.warnings == ["formats may be missing"])
     }
 
+    /// What a row or an alert shows: yt-dlp's own words, not the case name
+    /// and escaped quotes around them.
+    @Test func anErrorReadsAsYtdlpsMessage() {
+        #expect("\(YtdlpError.processFailed("ERROR: [generic] 'not a link' is not a valid URL"))"
+            == "ERROR: [generic] 'not a link' is not a valid URL")
+        #expect(!"\(YtdlpError.timedOut)".contains("timedOut"))
+    }
+
     @Test func throwsStderrOnANonZeroExit() async throws {
         await #expect(throws: YtdlpError.processFailed("boom")) {
             try await YtdlpClient.run(shell, ["-c", "echo boom 1>&2; exit 3"])
