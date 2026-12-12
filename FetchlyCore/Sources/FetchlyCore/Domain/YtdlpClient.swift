@@ -200,10 +200,18 @@ public struct YtdlpClient: Sendable {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard trimmed.hasPrefix("WARNING:") else { return nil }
             let body = trimmed.dropFirst("WARNING:".count).trimmingCharacters(in: .whitespaces)
-            // "Unknown codec …" is about yt-dlp's own codec table: the
-            // formats are listed all the same, so there is nothing to act on.
-            guard !body.isEmpty, !body.hasPrefix("Unknown codec "), seen.insert(body).inserted else { return nil }
+            guard !body.isEmpty, !isNoise(body), seen.insert(body).inserted else { return nil }
             return body
         }
+    }
+
+    /// Warnings that leave the result whole, so there is nothing to act on:
+    /// "Unknown codec …" is about yt-dlp's own codec table, the formats are
+    /// listed all the same; PeerTube answers 400 to one of the extra requests
+    /// yt-dlp makes on servers such as video.blender.org, and the video's
+    /// details and formats still come through.
+    private static func isNoise(_ body: String) -> Bool {
+        body.hasPrefix("Unknown codec ")
+            || (body.hasPrefix("[PeerTube] ") && body.hasSuffix(": Unable to download webpage: HTTP Error 400: Bad Request"))
     }
 }

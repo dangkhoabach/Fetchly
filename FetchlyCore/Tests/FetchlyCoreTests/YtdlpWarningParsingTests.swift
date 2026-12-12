@@ -57,6 +57,16 @@ struct YtdlpWarningParsingTests {
         #expect(warnings == ["some formats may be missing"])
     }
 
+    /// Verbatim from yt-dlp 2026.12.06 on a video.blender.org video, which
+    /// still comes with its details and formats.
+    @Test func leavesOutPeerTubeBadRequestNotices() {
+        let warnings = YtdlpClient.parseWarnings([
+            "WARNING: [PeerTube] a68561e6-c9b8-4f42-8830-54ce3ee8c2a7: Unable to download webpage: HTTP Error 400: Bad Request",
+            "WARNING: [PeerTube] a68561e6-c9b8-4f42-8830-54ce3ee8c2a7: Unable to download webpage: HTTP Error 404: Not Found",
+        ])
+        #expect(warnings == ["[PeerTube] a68561e6-c9b8-4f42-8830-54ce3ee8c2a7: Unable to download webpage: HTTP Error 404: Not Found"])
+    }
+
     @Test func failureMessagePrefersRealErrorsOverWarnings() {
         let message = YtdlpClient.failureMessage(from: [
             "WARNING: noise",
