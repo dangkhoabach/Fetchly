@@ -1,6 +1,6 @@
 # Fetchly Browser Extension: Privacy Policy
 
-Effective 12 December 2026.
+Effective 13 December 2026.
 
 The Fetchly browser extension hands downloads and links from your browser to the Fetchly app on
 the same Mac. It has no server, no account, no analytics and no ads. It never sends anything to
@@ -50,6 +50,14 @@ the developer or to anyone else.
 | `webRequest` | Leave downloads that answer a form sent with POST to the browser, since they can't be fetched again; in Firefox, also notice the video and audio a page plays. |
 | `storage` | Keep your settings. |
 | Access to all sites (optional, asked for in the extension) | Read the cookies of any site you download from, and see forms and Option-clicks on every page. |
+
+## Chrome Web Store
+
+The use of information received from Chrome APIs adheres to the
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/),
+including the Limited Use requirements. The extension uses the data above only to hand your
+downloads and links to Fetchly on your Mac, which is its single purpose. It does not transfer it
+to anyone, use it for advertising, or let anyone read it.
 
 ## Contact
 

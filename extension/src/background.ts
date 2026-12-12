@@ -4,7 +4,7 @@
 import { flavor } from "./flavor.ts";
 import { cookieHeader, send } from "./native.ts";
 import {
-  baseName, defaultSettings, isWebLink, isYouTube, mediaHit, shouldCapture, type MediaHit, type Settings,
+  baseName, defaultSettings, isWebLink, isYouTube, leavesYouTubeAlone, mediaHit, shouldCapture, type MediaHit, type Settings,
 } from "./rules.ts";
 
 /** The app has this long to take a download before the browser carries on. */
@@ -40,6 +40,7 @@ chrome.downloads.onCreated.addListener(async (item) => {
   const optionClick = Date.now() - optionClickAt < 10_000;
   if (optionClick) optionClickAt = 0;
   if (!shouldCapture(item, settings, { optionClick, postedUrls })) return;
+  if (leavesYouTubeAlone(flavor, item.finalUrl || item.url, item.referrer)) return;
   // Without access to every site there are no cookies and no sight of forms
   // sent with POST, so the app could not be sure to fetch the same file.
   if (!(await chrome.permissions.contains({ origins: ["<all_urls>"] }))) return;
@@ -112,15 +113,22 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   switch (info.menuItemId) {
     case "link":
-      if (isWebLink(info.linkUrl)) await openInApp([info.linkUrl], info.pageUrl);
+      // Chrome can't hide the item for one link, so a YouTube link gets nothing.
+      if (leavesYouTubeAlone(flavor, info.linkUrl, info.pageUrl)) {
+        flashBadge("✕", "#c62828");
+      } else if (isWebLink(info.linkUrl)) {
+        await openInApp([info.linkUrl], info.pageUrl);
+      }
       break;
     case "page":
-      if (isWebLink(info.pageUrl) && !(flavor === "chromium" && isYouTube(info.pageUrl))) {
+      if (isWebLink(info.pageUrl) && !leavesYouTubeAlone(flavor, info.pageUrl)) {
         await openInApp([info.pageUrl]);
       }
       break;
     case "links":
-      if (tab?.id !== undefined) await showLinks(tab);
+      // The click always carries the page's address; the tab only does once the
+      // extension is allowed on all sites.
+      if (tab?.id !== undefined && !leavesYouTubeAlone(flavor, info.pageUrl, tab.url)) await showLinks(tab);
       break;
   }
 });
@@ -151,10 +159,16 @@ async function showLinks(tab: chrome.tabs.Tab): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL(`links.html#${key}`), index: tab.index + 1 });
 }
 
-// The Chrome Web Store build offers nothing on YouTube.
+// The Chrome Web Store and Edge build offers nothing on YouTube. The menu items
+// hide there once the extension is allowed on all sites, since only then does
+// the browser give it the tab's address; before that, a click on them on
+// YouTube does nothing.
 if (flavor === "chromium") {
-  const update = (url: string | undefined) =>
-    chrome.contextMenus.update("page", { visible: !isYouTube(url) }, () => void chrome.runtime.lastError);
+  const update = (url: string | undefined) => {
+    for (const id of ["link", "links", "page"]) {
+      chrome.contextMenus.update(id, { visible: !isYouTube(url) }, () => void chrome.runtime.lastError);
+    }
+  };
   chrome.tabs.onActivated.addListener(async ({ tabId }) => update((await chrome.tabs.get(tabId)).url));
   chrome.tabs.onUpdated.addListener((_, change, tab) => {
     if (change.url && tab.active) update(change.url);

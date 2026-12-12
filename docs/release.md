@@ -150,6 +150,15 @@ upload it under exactly that name, since `extension/README.md` and the website l
 `releases/latest/download/Fetchly-Extension-Chromium.zip`, and add its SHA-256 to the notes. The
 same source always gives the same zip, so a release without extension changes gets an identical file.
 
+The extension's store versions come from the same script. The Chrome Web Store and Microsoft
+Edge Add-ons take `Fetchly-Extension-Store.zip` (no `key`: each store gives the extension its own
+id, which the app must allow in `NativeHostManifests.chromiumExtensionIDs`). This build offers
+nothing on YouTube, to keep clear of the Chrome Web Store's rule against downloading copyrighted
+media. Firefox Add-ons takes `Fetchly-Extension-Firefox.zip` with `Fetchly-Extension-Source.zip`
+as its source code, since the scripts are compiled from TypeScript: reviewers rebuild it with
+`npm ci && npm run build` and get the same `dist/firefox`. A new extension version goes to each
+store as an update of the same listing, with the version in `extension/package.json` raised.
+
 ## Sidecar binaries (yt-dlp, ffmpeg, Deno)
 
 The "Bundle yt-dlp/ffmpeg sidecar binaries" build phase on the app target

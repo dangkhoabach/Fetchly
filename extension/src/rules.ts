@@ -174,8 +174,17 @@ export function mediaHit(url: string, contentType: string | undefined): MediaHit
   return undefined;
 }
 
-/** youtube.com and youtu.be, where the Chrome Web Store build offers nothing. */
+/**
+ * youtube.com, youtu.be and YouTube's video servers, where the Chrome Web Store
+ * and Edge build offers nothing, to keep clear of the Chrome Web Store's rule
+ * against downloading copyrighted media.
+ */
 export function isYouTube(url: string | undefined): boolean {
   const host = hostOf(url ?? "");
-  return isExcluded(host, ["youtube.com", "youtu.be", "youtube-nocookie.com"]);
+  return isExcluded(host, ["youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com"]);
+}
+
+/** Whether this build leaves a download, link or page alone because it is on YouTube. */
+export function leavesYouTubeAlone(build: "chromium" | "firefox", ...urls: (string | undefined)[]): boolean {
+  return build === "chromium" && urls.some(isYouTube);
 }

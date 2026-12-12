@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  baseName, defaultSettings, filterLinks, isYouTube, kindOf, mediaHit, shouldCapture, type Context, type DownloadFacts,
+  baseName, defaultSettings, filterLinks, isYouTube, kindOf, leavesYouTubeAlone, mediaHit, shouldCapture, type Context, type DownloadFacts,
 } from "../src/rules.ts";
 
 const context = (overrides: Partial<Context> = {}): Context => ({ optionClick: false, postedUrls: new Set(), ...overrides });
@@ -62,6 +62,22 @@ test("media in pages", () => {
   assert.equal(isYouTube("https://www.youtube.com/watch?v=x"), true);
   assert.equal(isYouTube("https://youtu.be/x"), true);
   assert.equal(isYouTube("https://notyoutube.com/"), false);
+  assert.equal(isYouTube("https://www.youtube-nocookie.com/embed/x"), true);
+  assert.equal(isYouTube("https://rr3---sn-8qj-i5oe.googlevideo.com/videoplayback?id=x"), true);
+  assert.equal(isYouTube("https://m.youtube.com/watch?v=x"), true);
+  assert.equal(isYouTube("https://download.blender.org/durian/movies/"), false);
+  assert.equal(isYouTube(undefined), false);
+});
+
+test("the Chrome Web Store and Edge build leaves YouTube alone, the Firefox build doesn't", () => {
+  const video = "https://www.youtube.com/watch?v=x";
+  const file = "https://download.blender.org/durian/movies/Sintel.2010.720p.mkv.zip";
+  assert.equal(leavesYouTubeAlone("chromium", video), true);
+  assert.equal(leavesYouTubeAlone("chromium", file, video), true, "a link on a YouTube page");
+  assert.equal(leavesYouTubeAlone("chromium", "https://rr3---sn-8qj-i5oe.googlevideo.com/videoplayback", undefined), true);
+  assert.equal(leavesYouTubeAlone("chromium", file, "https://download.blender.org/durian/movies/"), false);
+  assert.equal(leavesYouTubeAlone("chromium", undefined), false);
+  assert.equal(leavesYouTubeAlone("firefox", video), false);
 });
 
 test("kinds of files by name", () => {

@@ -2,8 +2,9 @@
 
 import { fileIcon, icon } from "./icons.ts";
 import { localize, t } from "./i18n.ts";
+import { flavor } from "./flavor.ts";
 import { send } from "./native.ts";
-import { baseName, filterLinks, type LinkKind, type PageLink } from "./rules.ts";
+import { baseName, filterLinks, leavesYouTubeAlone, type LinkKind, type PageLink } from "./rules.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 localize();
@@ -12,7 +13,8 @@ $<HTMLInputElement>("pattern").placeholder = t("patternHint");
 const key = decodeURIComponent(location.hash.slice(1));
 const stored: { page?: string; links?: PageLink[] } = (await chrome.storage.session.get(key))[key] ?? {};
 await chrome.storage.session.remove(key);
-const all = stored.links ?? [];
+// The Chrome Web Store and Edge build leaves YouTube links out.
+const all = (stored.links ?? []).filter((link) => !leavesYouTubeAlone(flavor, link.url));
 $("page").textContent = stored.page ?? "";
 /** Unticked by the user; the rest of what the filters show is sent. */
 const unticked = new Set<string>();

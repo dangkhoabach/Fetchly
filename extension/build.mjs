@@ -36,7 +36,20 @@ const builds = {
   firefox: {
     ...common,
     background: { scripts: ["background.js"], type: "module" },
-    browser_specific_settings: { gecko: { id: "fetchly@dangkhoabach.vn", strict_min_version: "128.0" } },
+    browser_specific_settings: {
+      gecko: {
+        id: "fetchly@dangkhoabach.vn",
+        // Firefox 140 is the first to show the data a new extension declares below when it is
+        // installed, so it needs no consent screen of its own.
+        strict_min_version: "140.0",
+        // Firefox Add-ons counts what goes to the app over native messaging as data leaving the
+        // browser, even though it stays on the Mac: the links of a download or a page (browsing
+        // activity), the downloads it takes over (website activity) and the site's cookies sent
+        // with them (website content). Without them the extension has nothing to do, so they are
+        // required.
+        data_collection_permissions: { required: ["browsingActivity", "websiteActivity", "websiteContent"] },
+      },
+    },
   },
 };
 
