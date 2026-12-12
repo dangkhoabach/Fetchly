@@ -49,7 +49,8 @@ enum AppServices {
             requireEncryption: preferences.requireEncryption,
             // A ratio of 0 doesn't seed at all.
             ratioLimit: preferences.seeds ? preferences.ratio : 0,
-            seedingMinutes: preferences.seeds ? preferences.seedingMinutes : 0
+            seedingMinutes: preferences.seeds ? preferences.seedingMinutes : 0,
+            partialExtension: preferences.partialNames ?? false
         )
         #if DEBUG
         // A development build tried against a seeder on this Mac stays on the

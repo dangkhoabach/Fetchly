@@ -29,7 +29,10 @@ also watch a channel or playlist and fetch new uploads as they appear.
   trackers, which can be edited. Finished torrents seed until a ratio or a time limit, 1.0 or an
   hour by default. Torrents can be held to one network interface, such as a VPN's, and wait
   when it is down. Fetchly opens magnet links and .torrent files only after you choose it as
-  their app in Settings.
+  their app in Settings. File › Create Torrent makes a .torrent file of a file or a folder,
+  with trackers, web seeds and a comment, and can seed it at once. Settings can refuse peers
+  from a block list (eMule's ipfilter.dat, PeerGuardian text lists or CIDR blocks) and add
+  `.fetchlydownload` to files until they are complete.
 - **Mirrors and checksums**: a Metalink (`.meta4` or `.metalink`) adds its files with their
   mirrors and hashes; when an address fails, the next mirror goes on from the bytes already
   downloaded. Without a hash of your own, the server's `Repr-Digest` or a `.sha256` file next

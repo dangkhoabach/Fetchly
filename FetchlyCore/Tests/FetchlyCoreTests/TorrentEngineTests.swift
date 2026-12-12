@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import GRDB
+import os
 import Testing
 @testable import FetchlyCore
 @testable import FetchlyTorrent
@@ -425,7 +426,11 @@ struct TorrentEngineTests {
         let info = try TorrentInfo.parse(metadata)
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: top, to: outputDir.appendingPathComponent("set"))
-        try FileManager.default.removeItem(at: outputDir.appendingPathComponent("set/sub/b.bin"))
+        // An unfinished file under its partial name.
+        try FileManager.default.moveItem(
+            at: outputDir.appendingPathComponent("set/sub/b.bin"),
+            to: outputDir.appendingPathComponent("set/sub/b.bin.fetchlydownload")
+        )
         try Data(count: 10).write(to: outputDir.appendingPathComponent("." + info.infoHash + ".parts"))
         let target = root.appendingPathComponent("elsewhere")
 
@@ -440,7 +445,7 @@ struct TorrentEngineTests {
         try TorrentEngine.moveFiles(of: info, from: outputDir.path, to: target.path)
         #expect(try FileManager.default.contentsOfDirectory(atPath: outputDir.path).isEmpty)
         let moved = try FileManager.default.subpathsOfDirectory(atPath: target.path).sorted()
-        #expect(moved == ["." + info.infoHash + ".parts", "set", "set/a.bin"])
+        #expect(moved == ["." + info.infoHash + ".parts", "set", "set/a.bin", "set/sub", "set/sub/b.bin.fetchlydownload"])
     }
 
     /// The row's folder and finished path follow a move; a path outside the
@@ -700,10 +705,15 @@ struct TorrentEngineTests {
         let metadata = try TorrentInfo.create(path: top.path)
         let info = try TorrentInfo.parse(metadata)
 
-        // The same files where it downloaded, a note the user added to its
-        // folder, a file beside it, and libtorrent's part file.
+        // The same files where it downloaded, one still under its partial
+        // name, a note the user added to its folder, a file beside it, and
+        // libtorrent's part file.
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: top, to: outputDir.appendingPathComponent("set"))
+        try FileManager.default.moveItem(
+            at: outputDir.appendingPathComponent("set/sub/b.bin"),
+            to: outputDir.appendingPathComponent("set/sub/b.bin.fetchlydownload")
+        )
         try Data("mine".utf8).write(to: outputDir.appendingPathComponent("set/note.txt"))
         try Data("other".utf8).write(to: outputDir.appendingPathComponent("other.txt"))
         try Data(count: 10).write(to: outputDir.appendingPathComponent("." + info.infoHash + ".parts"))
@@ -770,6 +780,145 @@ struct TorrentEngineTests {
         let offer = try TorrentOffer(metadata: metadata, backend: LibtorrentBackend())
         #expect(offer.magnet == magnet && offer.info == info)
         #expect(try TorrentInfo.parse(TorrentInfo.create(path: file.path, isPrivate: true)).isPrivate)
+    }
+
+    // MARK: - Making torrents, filters, partial names
+
+    /// A folder becomes a torrent with its trackers, web seeds, comment,
+    /// creator and piece size; Finder's own files stay out. Progress climbs
+    /// to the end, and stopping throws.
+    @Test func aTorrentIsMadeWithItsTrackersAndCanBeStopped() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let top = source.appendingPathComponent("made")
+        try FileManager.default.createDirectory(at: top.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try Self.bytes(1 << 20).write(to: top.appendingPathComponent("a.bin"))
+        try Self.bytes(300_000).write(to: top.appendingPathComponent("sub/b.bin"))
+        try Data("finder".utf8).write(to: top.appendingPathComponent(".DS_Store"))
+        try Data("finder".utf8).write(to: top.appendingPathComponent("sub/._b.bin"))
+        let params = TorrentCreateParams(
+            path: top.path,
+            trackers: [
+                TorrentTrackerEntry(url: "udp://tracker.example:6969/announce", tier: 0),
+                TorrentTrackerEntry(url: "https://tracker.example/announce", tier: 1),
+            ],
+            webSeeds: ["https://files.example/"], comment: "Made-up files", creator: "Fetchly test",
+            isPrivate: true, pieceSize: 16 << 10
+        )
+        var seen: [Double] = []
+        let data = try TorrentInfo.create(params) { seen.append($0); return true }
+        let info = try TorrentInfo.parse(data)
+        #expect(info.name == "made" && info.isPrivate)
+        #expect(info.files.filter { !$0.isPad }.map(\.path).sorted() == ["made/a.bin", "made/sub/b.bin"])
+        #expect(seen.count > 10 && seen == seen.sorted() && seen.last == 1)
+        for text in [
+            "udp://tracker.example:6969/announce", "https://tracker.example/announce", "https://files.example/",
+            "Made-up files", "Fetchly test", "12:piece lengthi16384e",
+        ] {
+            #expect(data.range(of: Data(text.utf8)) != nil, "\(text) is in the torrent")
+        }
+        #expect(throws: TorrentError.cancelled) { try TorrentInfo.create(params) { _ in false } }
+
+        // The service makes the same torrent.
+        let backend = ServiceTorrentBackend(transport: LocalTransport())
+        var serviceSeen: [Double] = []
+        let made = try backend.createTorrent(params) { serviceSeen.append($0); return true }
+        #expect(try TorrentInfo.parse(made).infoHash == info.infoHash)
+        #expect(serviceSeen.allSatisfy { (0...1).contains($0) })
+    }
+
+    /// The service stops making a torrent when asked, and answers other
+    /// requests while it works.
+    @Test func theServiceStopsMakingATorrentWhenAsked() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let file = source.appendingPathComponent("big.bin")
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 64 << 20)
+        try handle.close()
+        let handler = TorrentServiceHandler()
+        let job = 42
+        let reply = OSAllocatedUnfairLock<TorrentServiceReply?>(initialState: nil)
+        let request = TorrentServiceRequest.create(TorrentCreateParams(path: file.path, pieceSize: 16 << 10), job: job)
+        DispatchQueue.global().async {
+            let answer = handler.handle(request)
+            reply.withLock { $0 = answer }
+        }
+        let deadline = Date().addingTimeInterval(30)
+        while reply.withLock({ $0 }) == nil, Date() < deadline {
+            _ = handler.handle(.cancelCreate(job: job))
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+        guard case .failed(let message)? = reply.withLock({ $0 }) else {
+            Issue.record("expected the work to stop, got \(String(describing: reply.withLock { $0 }))")
+            return
+        }
+        #expect(message == "\(TorrentError.cancelled)")
+        guard case .fraction = handler.handle(.createProgress(job: job)) else {
+            Issue.record("progress of an ended job still answers")
+            return
+        }
+    }
+
+    /// With partial names on, a file still downloading is
+    /// "<name>.fetchlydownload" and gets its own name once complete. Added
+    /// again, from its resume data or as a new torrent, it keeps its name
+    /// and seeds.
+    @Test func unfinishedFilesCarryTheirOwnExtension() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "set", files: ["a.bin": 2 << 20, "b.bin": 16 << 10], upload: 512 << 10)
+        var settings = Self.loopback(ratio: 0)
+        settings.partialExtension = true
+        let harness = try harness(swarm, storeMetadata: true, settings: settings)
+        let partial = outputDir.appendingPathComponent("set/a.bin.fetchlydownload")
+        let whole = outputDir.appendingPathComponent("set/a.bin")
+
+        try await harness.engine.start(harness.job)
+        try await until("a part arrived under the partial name") {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            return FileManager.default.fileExists(atPath: partial.path)
+        }
+        #expect(!FileManager.default.fileExists(atPath: whole.path))
+        let end = await event(harness, swarm, Self.ended)
+        #expect(end == .completed(id: harness.id, outputPath: outputDir.appendingPathComponent("set").path))
+        try await until("the names came back") { !FileManager.default.fileExists(atPath: partial.path) }
+        try expectSameFiles(swarm)
+        let names = try FileManager.default.contentsOfDirectory(atPath: outputDir.appendingPathComponent("set").path)
+        #expect(names.sorted() == ["a.bin", "b.bin"])
+
+        let resume = try #require(try harness.repo.torrentState(id: harness.id)?.resumeData)
+        for (number, params) in [
+            TorrentAddParams(id: 1, savePath: outputDir.path, resume: resume),
+            TorrentAddParams(id: 1, savePath: outputDir.path, torrent: swarm.metadata),
+        ].enumerated() {
+            let again = try #require(TorrentSession(settings: settings))
+            try again.add(params)
+            try await until("added again \(number) seeds") { again.status(id: 1)?.state == .seeding }
+            let after = try FileManager.default.contentsOfDirectory(atPath: outputDir.appendingPathComponent("set").path)
+            #expect(after.sorted() == ["a.bin", "b.bin"], "added again \(number)")
+        }
+    }
+
+    /// A filter that holds the seeder's address keeps it out; without the
+    /// filter the download finishes.
+    @Test func anIPFilterKeepsBlockedPeersOut() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "f.bin", single: 256 << 10)
+        let harness = try harness(swarm, storeMetadata: true, settings: Self.loopback(ratio: 0))
+        await harness.engine.setIPFilter(IPFilterList.parse("127.0.0.0/8").filter)
+
+        try await harness.engine.start(harness.job)
+        for _ in 0..<15 {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        #expect((await harness.engine.snapshot(id: harness.id)?.downloadedBytes ?? 0) == 0)
+        #expect(await harness.log.first(where: Self.ended) == nil)
+
+        await harness.engine.setIPFilter(.none)
+        let end = await event(harness, swarm, Self.ended)
+        #expect(end == .completed(id: harness.id, outputPath: outputDir.appendingPathComponent("f.bin").path))
+        try expectSameFiles(swarm)
     }
 
     // MARK: - Service

@@ -27,12 +27,16 @@ public struct TorrentSettings: Sendable, Equatable, Codable {
     public var ratioLimit: Double?
     /// Seeding stops after this long; nil for no limit.
     public var seedingMinutes: Int?
+    /// Files added from now on are named "<name>.fetchlydownload" until
+    /// they are complete. Files already on disk keep their names.
+    public var partialExtension: Bool
 
     public init(
         userAgent: String = "Fetchly", peerFingerprint: String = "-FE0000-", listenPort: Int = 0,
         interfaceName: String? = nil, downloadLimit: Int64? = nil, uploadLimit: Int64? = nil,
         connectionsLimit: Int? = nil, dht: Bool = true, localDiscovery: Bool = true, portMapping: Bool = true,
-        requireEncryption: Bool = false, ratioLimit: Double? = 1.0, seedingMinutes: Int? = 60
+        requireEncryption: Bool = false, ratioLimit: Double? = 1.0, seedingMinutes: Int? = 60,
+        partialExtension: Bool = false
     ) {
         self.userAgent = userAgent
         self.peerFingerprint = peerFingerprint
@@ -47,7 +51,11 @@ public struct TorrentSettings: Sendable, Equatable, Codable {
         self.requireEncryption = requireEncryption
         self.ratioLimit = ratioLimit
         self.seedingMinutes = seedingMinutes
+        self.partialExtension = partialExtension
     }
+
+    /// What `partialExtension` adds to an unfinished file's name.
+    public static let partialSuffix = ".fetchlydownload"
 
     /// "-FE" and the first four digits of a version such as "3.3.0".
     public static func fingerprint(version: String) -> String {
@@ -237,6 +245,8 @@ public enum TorrentError: Error, Equatable, CustomStringConvertible {
     case metadataTimedOut
     /// A .torrent file over libtorrent's limit, which no real torrent needs.
     case tooLarge
+    /// Making a torrent was stopped before it was done.
+    case cancelled
 
     public var description: String {
         switch self {
@@ -244,6 +254,7 @@ public enum TorrentError: Error, Equatable, CustomStringConvertible {
         case .rejected(let reason): return reason
         case .metadataTimedOut: return "No peer sent the torrent's details in time"
         case .tooLarge: return "The .torrent file is too large"
+        case .cancelled: return "Stopped"
         }
     }
 }
@@ -263,5 +274,50 @@ public struct TorrentInfo: Sendable, Equatable, Codable {
         self.infoHash = infoHash
         self.isPrivate = isPrivate
         self.files = files
+    }
+}
+
+/// Addresses whose peers and trackers are refused.
+public struct TorrentIPFilter: Sendable, Equatable, Codable {
+    /// 8 bytes per range: its first IPv4 address, then its last.
+    public var v4: Data
+    /// 32 bytes per range: its first IPv6 address, then its last.
+    public var v6: Data
+
+    public init(v4: Data = Data(), v6: Data = Data()) {
+        self.v4 = v4
+        self.v6 = v6
+    }
+
+    public static let none = TorrentIPFilter()
+
+    public var rangeCount: Int { v4.count / 8 + v6.count / 32 }
+}
+
+/// What a new .torrent file holds besides the files.
+public struct TorrentCreateParams: Sendable, Equatable, Codable {
+    /// A file or a folder.
+    public var path: String
+    public var trackers: [TorrentTrackerEntry]
+    /// Web servers that have the same files.
+    public var webSeeds: [String]
+    public var comment: String?
+    /// The program that made the torrent, such as "Fetchly 3.3.0".
+    public var creator: String?
+    public var isPrivate: Bool
+    /// Bytes, a power of two from 16 KiB; 0 lets libtorrent pick.
+    public var pieceSize: Int
+
+    public init(
+        path: String, trackers: [TorrentTrackerEntry] = [], webSeeds: [String] = [], comment: String? = nil,
+        creator: String? = nil, isPrivate: Bool = false, pieceSize: Int = 0
+    ) {
+        self.path = path
+        self.trackers = trackers
+        self.webSeeds = webSeeds
+        self.comment = comment
+        self.creator = creator
+        self.isPrivate = isPrivate
+        self.pieceSize = pieceSize
     }
 }

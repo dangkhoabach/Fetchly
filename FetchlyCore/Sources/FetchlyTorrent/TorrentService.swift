@@ -7,6 +7,13 @@ package final class TorrentServiceHandler: @unchecked Sendable {
     private let lock = NSLock()
     private var sessions: [Int: TorrentSession] = [:]
     private var nextToken = 1
+    private var creations: [Int: Creation] = [:]
+
+    /// A torrent being made: how far it got, and whether to stop.
+    private final class Creation: @unchecked Sendable {
+        var fraction = 0.0
+        var cancelled = false
+    }
 
     package init() {}
 
@@ -37,12 +44,27 @@ package final class TorrentServiceHandler: @unchecked Sendable {
             return .text(TorrentInfo.magnetLink(for: data))
         case .infoHash(let magnet):
             return .text(TorrentInfo.infoHash(ofMagnet: magnet))
-        case .create(let path, let webSeed, let isPrivate):
+        case .create(let params, let job):
+            let creation = Creation()
+            lock.withLock { creations[job] = creation }
+            defer { lock.withLock { creations[job] = nil } }
             do {
-                return .data(try TorrentInfo.create(path: path, webSeed: webSeed, isPrivate: isPrivate))
+                return .data(try TorrentInfo.create(params) { fraction in
+                    self.lock.withLock {
+                        creation.fraction = fraction
+                        return !creation.cancelled
+                    }
+                })
             } catch {
                 return .failed("\(error)")
             }
+        case .createProgress(let job):
+            return .fraction(lock.withLock { creations[job]?.fraction ?? 0 })
+        case .cancelCreate(let job):
+            lock.withLock { creations[job]?.cancelled = true }
+            return .done
+        case .setIPFilter(let token, let filter):
+            return with(token) { $0.setIPFilter(filter); return .done }
         case .apply(let token, let settings):
             return with(token) { $0.apply(settings); return .done }
         case .listenPort(let token):
@@ -140,7 +162,22 @@ public enum TorrentService {
         let handler = TorrentServiceHandler()
 
         func call(_ request: Data, reply: @escaping (Data?) -> Void) {
-            reply(handler.handle(request))
+            // A connection's messages arrive one after another: making a
+            // torrent, which can take minutes, answers from elsewhere so
+            // the rest, and its own progress, go on.
+            guard let decoded = TorrentServiceCodec.decode(TorrentServiceRequest.self, from: request) else {
+                return reply(nil)
+            }
+            guard case .create = decoded else { return reply(TorrentServiceCodec.encode(handler.handle(decoded))) }
+            final class Reply: @unchecked Sendable {
+                let send: (Data?) -> Void
+                init(_ send: @escaping (Data?) -> Void) { self.send = send }
+            }
+            let answer = Reply(reply)
+            let handler = handler
+            DispatchQueue.global(qos: .userInitiated).async {
+                answer.send(TorrentServiceCodec.encode(handler.handle(decoded)))
+            }
         }
     }
 }

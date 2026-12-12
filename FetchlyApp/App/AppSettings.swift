@@ -318,6 +318,11 @@ struct TorrentPreferences: Codable, Equatable {
     var interfaceName: String?
     /// Where torrents are saved; nil follows the categories' folders.
     var folder: String?
+    /// Unfinished files are named "<name>.fetchlydownload"; off when nil.
+    var partialNames: Bool?
+    /// A block list of addresses that peers and trackers can't come from;
+    /// nil when none is used.
+    var ipFilterPath: String?
 }
 
 /// The hours downloads may run in.

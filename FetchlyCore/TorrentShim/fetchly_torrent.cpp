@@ -8,6 +8,7 @@
 #include <libtorrent/address.hpp>
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/create_torrent.hpp>
+#include <libtorrent/ip_filter.hpp>
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/peer_info.hpp>
@@ -24,8 +25,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -73,7 +76,8 @@ lt::settings_pack pack_of(ft_settings const *s) {
     pack.set_int(lt::settings_pack::out_enc_policy, policy);
     pack.set_int(lt::settings_pack::in_enc_policy, policy);
     pack.set_int(lt::settings_pack::alert_mask,
-                 lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage);
+                 lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage |
+                     lt::alert_category::file_progress);
     return pack;
 }
 
@@ -132,6 +136,40 @@ void prioritize_edges(lt::torrent_handle const &handle) {
     if (!pieces.empty()) handle.prioritize_pieces(pieces);
 }
 
+// Thrown out of libtorrent's hashing loop to stop making a torrent.
+struct create_stopped {};
+
+// Finder's own files in a folder aren't part of what is shared.
+bool worth_sharing(std::string const &path) {
+    std::string const leaf = path.substr(path.find_last_of('/') + 1);
+    return leaf != ".DS_Store" && leaf.rfind("._", 0) != 0;
+}
+
+char const partial_suffix[] = ".fetchlydownload";
+
+bool is_partial_name(std::string const &name) {
+    size_t const n = sizeof partial_suffix - 1;
+    return name.size() > n && name.compare(name.size() - n, n, partial_suffix) == 0;
+}
+
+// The files that carry the partial suffix until they are complete: those
+// not on disk yet, and only when the longer name still fits.
+std::set<int> partial_files(lt::file_storage const &fs, std::string const &save_path) {
+    std::set<int> files;
+    for (int i = 0; i < fs.num_files(); ++i) {
+        lt::file_index_t const index(i);
+        if (fs.pad_file_at(index) || fs.file_size(index) == 0) continue;
+        std::string const path = fs.file_path(index);
+        std::error_code ec;
+        if (std::filesystem::exists(std::filesystem::path(save_path) / path, ec)) continue;
+        size_t const slash = path.find_last_of('/');
+        size_t const leaf = slash == std::string::npos ? path.size() : path.size() - slash - 1;
+        if (leaf + sizeof partial_suffix - 1 > 255) continue;
+        files.insert(i);
+    }
+    return files;
+}
+
 bool copy_out(std::vector<char> const &bytes, uint8_t **data, size_t *size) {
     auto *copy = static_cast<uint8_t *>(std::malloc(bytes.size()));
     if (copy == nullptr) return false;
@@ -151,6 +189,11 @@ struct ft_session {
     std::deque<pending_alert> waiting;
     /// The alerts handed out last, whose data the caller may still read.
     std::vector<pending_alert> handed;
+    bool partial_extension = false;
+    /// Per torrent, the files that carry the partial suffix now.
+    std::map<int64_t, std::set<int>> partial;
+    /// Torrents added only for their metadata, whose files never come.
+    std::set<int64_t> metadata_only;
 
     explicit ft_session(lt::settings_pack pack) : session(lt::session_params(std::move(pack))) {}
 
@@ -165,13 +208,86 @@ struct ft_session {
         auto it = ids.find(handle);
         return it == ids.end() ? 0 : it->second;
     }
+
+    /// Gives the files their own names back once they are complete; with
+    /// `index` -1, every file of the torrent that is.
+    void restore_names(lt::torrent_handle const &handle, int64_t id, int index) {
+        std::vector<int> files;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            auto it = partial.find(id);
+            if (it == partial.end()) return;
+            if (index >= 0) {
+                if (it->second.erase(index) > 0) files.push_back(index);
+            } else {
+                files.assign(it->second.begin(), it->second.end());
+            }
+        }
+        if (files.empty()) return;
+        auto const info = handle.torrent_file();
+        if (!info) return;
+        lt::file_storage const &fs = info->layout();
+        std::vector<std::int64_t> done;
+        if (index < 0) done = handle.file_progress(lt::torrent_handle::piece_granularity);
+        for (int file : files) {
+            lt::file_index_t const at(file);
+            if (index < 0) {
+                if (size_t(file) >= done.size() || done[size_t(file)] < fs.file_size(at)) continue;
+                std::lock_guard<std::mutex> guard(lock);
+                partial[id].erase(file);
+            }
+            handle.rename_file(at, fs.file_path(at));
+        }
+    }
+
+    /// Resume data names the files as they will be once the renames asked
+    /// for are done, which may still be on their way to the disk.
+    void settle_names(int64_t id, lt::torrent_handle const &handle, lt::add_torrent_params &p) {
+        std::set<int> files;
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            auto it = partial.find(id);
+            if (it != partial.end()) files = it->second;
+        }
+        for (auto it = p.renamed_files.begin(); it != p.renamed_files.end();) {
+            if (is_partial_name(it->second) && files.count(static_cast<int>(it->first)) == 0) {
+                it = p.renamed_files.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        if (files.empty()) return;
+        auto const info = handle.torrent_file();
+        if (!info) return;
+        for (int file : files) {
+            lt::file_index_t const at(file);
+            p.renamed_files[at] = info->layout().file_path(at) + partial_suffix;
+        }
+    }
+
+    /// A magnet's files, now known, carry the partial suffix.
+    void mark_partial(lt::torrent_handle const &handle, int64_t id) {
+        {
+            std::lock_guard<std::mutex> guard(lock);
+            if (!partial_extension || metadata_only.count(id) > 0) return;
+        }
+        auto const info = handle.torrent_file();
+        if (!info) return;
+        lt::file_storage const &fs = info->layout();
+        std::set<int> const files = partial_files(fs, handle.status(lt::torrent_handle::query_save_path).save_path);
+        for (int file : files) handle.rename_file(lt::file_index_t(file), fs.file_path(lt::file_index_t(file)) + partial_suffix);
+        std::lock_guard<std::mutex> guard(lock);
+        partial[id].insert(files.begin(), files.end());
+    }
 };
 
 extern "C" {
 
 ft_session *ft_session_new(const ft_settings *settings) {
     try {
-        return new ft_session(pack_of(settings));
+        auto *session = new ft_session(pack_of(settings));
+        session->partial_extension = settings->partial_extension;
+        return session;
     } catch (...) {
         return nullptr;
     }
@@ -180,6 +296,8 @@ ft_session *ft_session_new(const ft_settings *settings) {
 void ft_apply_settings(ft_session *session, const ft_settings *settings) {
     try {
         session->session.apply_settings(pack_of(settings));
+        std::lock_guard<std::mutex> guard(session->lock);
+        session->partial_extension = settings->partial_extension;
     } catch (...) {
     }
 }
@@ -249,6 +367,26 @@ bool ft_add(ft_session *session, const ft_add_params *params, char *error, size_
         if (params->sequential) p.flags |= lt::torrent_flags::sequential_download;
         if (params->metadata_only) p.flags |= lt::torrent_flags::default_dont_download;
 
+        // Resume data keeps the names as they were left.
+        std::set<int> partial;
+        bool partial_extension;
+        {
+            std::lock_guard<std::mutex> guard(session->lock);
+            partial_extension = session->partial_extension;
+        }
+        if (from_resume) {
+            for (auto const &renamed : p.renamed_files) {
+                if (is_partial_name(renamed.second)) partial.insert(static_cast<int>(renamed.first));
+            }
+        } else if (partial_extension && !params->metadata_only && p.ti) {
+            lt::file_storage const &fs = p.ti->layout();
+            partial = partial_files(fs, params->save_path);
+            for (int file : partial) {
+                lt::file_index_t const at(file);
+                p.renamed_files[at] = fs.file_path(at) + partial_suffix;
+            }
+        }
+
         lt::torrent_handle handle = session->session.add_torrent(std::move(p), ec);
         if (ec) {
             copy_text(error, error_size, ec.message());
@@ -258,6 +396,8 @@ bool ft_add(ft_session *session, const ft_add_params *params, char *error, size_
             std::lock_guard<std::mutex> guard(session->lock);
             session->handles[params->id] = handle;
             session->ids[handle] = params->id;
+            session->partial[params->id] = partial;
+            if (params->metadata_only) session->metadata_only.insert(params->id);
         }
         prioritize_edges(handle);
         return true;
@@ -325,6 +465,8 @@ void ft_remove(ft_session *session, int64_t id, bool delete_files) {
             handle = it->second;
             session->handles.erase(it);
             session->ids.erase(handle);
+            session->partial.erase(id);
+            session->metadata_only.erase(id);
         }
         session->session.remove_torrent(handle, delete_files ? lt::session::delete_files : lt::remove_flags_t{});
     } catch (...) {
@@ -551,8 +693,14 @@ int ft_pop_alerts(ft_session *session, ft_alert *alerts, int max) {
             if (auto *m = lt::alert_cast<lt::metadata_received_alert>(a)) {
                 item.type = FT_ALERT_METADATA;
                 prioritize_edges(m->handle);
-            } else if (lt::alert_cast<lt::torrent_finished_alert>(a)) {
+                if (item.id != 0) session->mark_partial(m->handle, item.id);
+            } else if (auto *c = lt::alert_cast<lt::file_completed_alert>(a)) {
+                if (item.id != 0) session->restore_names(c->handle, item.id, static_cast<int>(c->index));
+                continue;
+            } else if (auto *f = lt::alert_cast<lt::torrent_finished_alert>(a)) {
                 item.type = FT_ALERT_FINISHED;
+                // Also after a recheck, which posts no file_completed_alert.
+                if (item.id != 0) session->restore_names(f->handle, item.id, -1);
             } else if (auto *e = lt::alert_cast<lt::torrent_error_alert>(a)) {
                 item.type = FT_ALERT_ERROR;
                 item.message = e->error.message();
@@ -562,7 +710,9 @@ int ft_pop_alerts(ft_session *session, ft_alert *alerts, int max) {
                 item.message = e->error.message() + " (" + e->filename() + ")";
             } else if (auto *r = lt::alert_cast<lt::save_resume_data_alert>(a)) {
                 item.type = FT_ALERT_RESUME_DATA;
-                item.data = lt::write_resume_data_buf(r->params);
+                lt::add_torrent_params params = r->params;
+                if (item.id != 0) session->settle_names(item.id, r->handle, params);
+                item.data = lt::write_resume_data_buf(params);
             } else if (auto *f = lt::alert_cast<lt::save_resume_data_failed_alert>(a)) {
                 item.type = FT_ALERT_RESUME_FAILED;
                 item.message = f->error.message();
@@ -600,6 +750,26 @@ int ft_pop_alerts(ft_session *session, ft_alert *alerts, int max) {
         return int(session->handed.size());
     } catch (...) {
         return 0;
+    }
+}
+
+void ft_set_ip_filter(ft_session *session, const uint8_t *v4, size_t v4_count, const uint8_t *v6, size_t v6_count) {
+    try {
+        lt::ip_filter filter;
+        for (size_t i = 0; i < v4_count; ++i) {
+            lt::address_v4::bytes_type first, last;
+            std::memcpy(first.data(), v4 + i * 8, 4);
+            std::memcpy(last.data(), v4 + i * 8 + 4, 4);
+            filter.add_rule(lt::address_v4(first), lt::address_v4(last), lt::ip_filter::blocked);
+        }
+        for (size_t i = 0; i < v6_count; ++i) {
+            lt::address_v6::bytes_type first, last;
+            std::memcpy(first.data(), v6 + i * 32, 16);
+            std::memcpy(last.data(), v6 + i * 32 + 16, 16);
+            filter.add_rule(lt::address_v6(first), lt::address_v6(last), lt::ip_filter::blocked);
+        }
+        session->session.set_ip_filter(std::move(filter));
+    } catch (...) {
     }
 }
 
@@ -664,16 +834,33 @@ bool ft_magnet_info_hash(const char *magnet, char *hash) {
     }
 }
 
-bool ft_create_torrent(const char *path, const char *web_seed, bool is_private, uint8_t **data, size_t *size,
-                       char *error, size_t error_size) {
+bool ft_create_torrent(const ft_create_params *params, uint8_t **data, size_t *size, char *error, size_t error_size) {
     try {
-        std::string const full(path);
+        std::string const full(params->path);
         std::string const parent = full.substr(0, full.find_last_of('/'));
-        lt::create_torrent maker(lt::list_files(full));
-        if (web_seed != nullptr && *web_seed != '\0') maker.add_url_seed(web_seed);
-        maker.set_priv(is_private);
+        lt::create_torrent maker(lt::list_files(full, worth_sharing), params->piece_size);
+        for (size_t i = 0; i < params->tracker_count; ++i) {
+            maker.add_tracker(params->trackers[i], std::clamp(params->tracker_tiers[i], 0, 255));
+        }
+        for (size_t i = 0; i < params->web_seed_count; ++i) maker.add_url_seed(params->web_seeds[i]);
+        if (params->comment != nullptr && *params->comment != '\0') maker.set_comment(params->comment);
+        if (params->creator != nullptr && *params->creator != '\0') maker.set_creator(params->creator);
+        maker.set_priv(params->is_private);
+        int const total = maker.num_pieces();
+        auto const on_piece = [&](lt::piece_index_t piece) {
+            // libtorrent's hashing loop stops its disk threads as this
+            // leaves it.
+            if (params->progress != nullptr && !params->progress(params->context, static_cast<int>(piece) + 1, total)) {
+                throw create_stopped{};
+            }
+        };
         lt::error_code ec;
-        lt::set_piece_hashes(maker, parent, ec);
+        try {
+            lt::set_piece_hashes(maker, parent, on_piece, ec);
+        } catch (create_stopped const &) {
+            copy_text(error, error_size, "stopped");
+            return false;
+        }
         if (ec) {
             copy_text(error, error_size, ec.message());
             return false;

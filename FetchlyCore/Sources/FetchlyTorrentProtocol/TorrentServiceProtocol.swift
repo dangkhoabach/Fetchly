@@ -29,7 +29,13 @@ package enum TorrentServiceRequest: Codable, Sendable {
     case parse(Data)
     case magnetLink(Data)
     case infoHash(magnet: String)
-    case create(path: String, webSeed: String?, isPrivate: Bool)
+    case setIPFilter(session: Int, TorrentIPFilter)
+    /// Answered when the torrent is made; meanwhile `createProgress` reads
+    /// how far it got and `cancelCreate` stops it. `job` is the caller's
+    /// number for it.
+    case create(TorrentCreateParams, job: Int)
+    case createProgress(job: Int)
+    case cancelCreate(job: Int)
 }
 
 /// The service's answer.
@@ -51,6 +57,7 @@ package enum TorrentServiceReply: Codable, Sendable {
     case alerts([TorrentAlert])
     case info(TorrentInfo)
     case text(String?)
+    case fraction(Double)
 }
 
 package enum TorrentServiceCodec {

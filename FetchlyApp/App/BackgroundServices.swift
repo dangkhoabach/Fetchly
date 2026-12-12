@@ -13,6 +13,8 @@ enum BackgroundServices {
         // the speed limit and the holds from the start.
         Task {
             await QueuePolicyController.shared.start()
+            // Before any torrent starts, so none meets a peer it shouldn't.
+            await TorrentIPFilterLoader.shared.load()
             await AppServices.downloadManager.restore()
         }
 

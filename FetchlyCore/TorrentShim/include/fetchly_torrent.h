@@ -35,6 +35,10 @@ typedef struct {
     bool port_mapping;
     /// Refuse peers that don't encrypt the connection.
     bool require_encryption;
+    /// Files added from now on carry ".fetchlydownload" until they are
+    /// complete, then get their own name back. Files already on disk keep
+    /// their names, so a torrent added to seed finds them.
+    bool partial_extension;
 } ft_settings;
 
 typedef enum {
@@ -217,6 +221,11 @@ bool ft_torrent_file(ft_session *session, int64_t id, uint8_t **data, size_t *si
 /// Moves the alerts that came in since the last call into `alerts`; returns
 /// how many.
 int ft_pop_alerts(ft_session *session, ft_alert *alerts, int max);
+/// Refuses peers, and trackers, at these addresses; nothing replaces the
+/// list. `v4` holds `v4_count` ranges of 8 bytes, the first address then
+/// the last, `v6` holds `v6_count` ranges of 32 bytes, in network order.
+void ft_set_ip_filter(ft_session *session, const uint8_t *v4, size_t v4_count, const uint8_t *v6, size_t v6_count);
+
 /// Adds a peer by address, such as a seeder on the same machine.
 void ft_connect_peer(ft_session *session, int64_t id, const char *ip, int port);
 
@@ -230,10 +239,30 @@ char *ft_magnet_link(const void *torrent, size_t size);
 /// The info-hash a magnet link names, in hex as ft_info gives it, into
 /// `hash` (41 bytes). False when the link names none.
 bool ft_magnet_info_hash(const char *magnet, char *hash);
+typedef struct {
+    /// A file or a folder; a folder's .DS_Store and "._" files are left out.
+    const char *path;
+    /// Tracker addresses, each with its tier.
+    const char *const *trackers;
+    const int32_t *tracker_tiers;
+    size_t tracker_count;
+    /// Web servers that have the same files.
+    const char *const *web_seeds;
+    size_t web_seed_count;
+    /// Both may be NULL.
+    const char *comment;
+    const char *creator;
+    bool is_private;
+    /// Bytes, a power of two from 16 KiB; 0 lets libtorrent pick.
+    int piece_size;
+    /// Called after each piece is hashed; returning false stops the work.
+    /// May be NULL.
+    bool (*progress)(void *context, int done, int total);
+    void *context;
+} ft_create_params;
+
 /// Makes .torrent bytes for a file or a folder, freed with ft_free.
-/// `web_seed` may be NULL.
-bool ft_create_torrent(const char *path, const char *web_seed, bool is_private, uint8_t **data, size_t *size,
-                       char *error, size_t error_size);
+bool ft_create_torrent(const ft_create_params *params, uint8_t **data, size_t *size, char *error, size_t error_size);
 void ft_free(void *pointer);
 
 #ifdef __cplusplus

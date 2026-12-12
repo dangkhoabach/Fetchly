@@ -24,6 +24,7 @@ struct QueueView: View {
             \.selectedDownload,
             navigation.selectedSection == .queue ? viewModel.downloads.first { $0.id == selection } : nil
         )
+        .sheet(isPresented: $navigation.showCreateTorrent) { CreateTorrentView() }
         .inspector(isPresented: $showInspector) {
             DownloadInspector(download: DownloadListStore.shared.all.first { $0.id == selection })
         }
@@ -45,6 +46,12 @@ struct QueueView: View {
                     }
                     .help(t("queue.resumeAll"))
                     .disabled(!viewModel.downloads.contains { $0.status == .paused })
+                    Button {
+                        navigation.showCreateTorrent = true
+                    } label: {
+                        Label(t("menu.createTorrent"), systemImage: "doc.badge.plus")
+                    }
+                    .help(t("menu.createTorrent"))
                     Button {
                         showInspector.toggle()
                     } label: {

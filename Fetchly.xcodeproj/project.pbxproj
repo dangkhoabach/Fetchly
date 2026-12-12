@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		125678A03473ACAE4803BD3B /* TorrentIPFilterLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AFDAF2F41750F6A2C5DFBE0 /* TorrentIPFilterLoader.swift */; };
+		F095C97ECE735329917BE254 /* CreateTorrentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF573BC0D526E51333C80D86 /* CreateTorrentViewModel.swift */; };
+		B48B2FB10A3D2A63B93BCAD9 /* CreateTorrentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39649B9CAD0A611080398502 /* CreateTorrentView.swift */; };
 		F94A5279B7E3DE43345CC7D5 /* SiteGrabberViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F86ACE4CDCD94112746101 /* SiteGrabberViewModel.swift */; };
 		C41F7EE0E81AB3E377DE651D /* SiteGrabberView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AADE88213AEEBF823BED384F /* SiteGrabberView.swift */; };
 		5447BC596A1E3C644E42D3FE /* TorrentFeedsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03EAE83D3E2006F1934329D2 /* TorrentFeedsViewModel.swift */; };
@@ -124,6 +127,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		4AFDAF2F41750F6A2C5DFBE0 /* TorrentIPFilterLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentIPFilterLoader.swift; sourceTree = "<group>"; };
+		DF573BC0D526E51333C80D86 /* CreateTorrentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateTorrentViewModel.swift; sourceTree = "<group>"; };
+		39649B9CAD0A611080398502 /* CreateTorrentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateTorrentView.swift; sourceTree = "<group>"; };
 		17F86ACE4CDCD94112746101 /* SiteGrabberViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteGrabberViewModel.swift; sourceTree = "<group>"; };
 		AADE88213AEEBF823BED384F /* SiteGrabberView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteGrabberView.swift; sourceTree = "<group>"; };
 		03EAE83D3E2006F1934329D2 /* TorrentFeedsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentFeedsViewModel.swift; sourceTree = "<group>"; };
@@ -386,6 +392,8 @@
 		E29817C039285A2D1F192AE2 /* Queue */ = {
 			isa = PBXGroup;
 			children = (
+				DF573BC0D526E51333C80D86 /* CreateTorrentViewModel.swift */,
+				39649B9CAD0A611080398502 /* CreateTorrentView.swift */,
 				D265BF8781A050994F49ECD6 /* TorrentActions.swift */,
 				B64372E6A8DD3A00936EC016 /* QueueView.swift */,
 				31095241CFC98CB987F23657 /* QueueViewModel.swift */,
@@ -396,6 +404,7 @@
 		E2C1D3857CBFCCF451E8776A /* App */ = {
 			isa = PBXGroup;
 			children = (
+				4AFDAF2F41750F6A2C5DFBE0 /* TorrentIPFilterLoader.swift */,
 				8FDB0F75A2B0CDA388E718A0 /* BrowserBridge.swift */,
 				140ACD369910C72DA4C6D463 /* DownloadCommands.swift */,
 				0CDC94B817FAD30E9FF400B8 /* FetchlyIntents.swift */,
@@ -596,6 +605,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				125678A03473ACAE4803BD3B /* TorrentIPFilterLoader.swift in Sources */,
+				F095C97ECE735329917BE254 /* CreateTorrentViewModel.swift in Sources */,
+				B48B2FB10A3D2A63B93BCAD9 /* CreateTorrentView.swift in Sources */,
 				F94A5279B7E3DE43345CC7D5 /* SiteGrabberViewModel.swift in Sources */,
 				C41F7EE0E81AB3E377DE651D /* SiteGrabberView.swift in Sources */,
 				5447BC596A1E3C644E42D3FE /* TorrentFeedsViewModel.swift in Sources */,

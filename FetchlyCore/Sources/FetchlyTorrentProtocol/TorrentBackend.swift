@@ -13,9 +13,10 @@ public protocol TorrentBackend: Sendable {
     func magnetLink(for data: Data) -> String?
     /// The info-hash a magnet link names, as `TorrentInfo.infoHash` gives it.
     func infoHash(ofMagnet magnet: String) -> String?
-    /// .torrent bytes for a file or a folder; `webSeed` is a web server that
-    /// has the same files.
-    func createTorrent(path: String, webSeed: String?, isPrivate: Bool) throws -> Data
+    /// .torrent bytes for a file or a folder. `progress` hears the share of
+    /// pieces hashed, on the calling thread; returning false stops the work,
+    /// which then throws.
+    func createTorrent(_ params: TorrentCreateParams, progress: (Double) -> Bool) throws -> Data
 }
 
 /// What a torrent is added with.
@@ -81,6 +82,8 @@ public protocol TorrentSessionHandle: AnyObject, Sendable {
     /// The metadata as .torrent bytes; nil before it is known.
     func torrentFile(id: Int64) -> Data?
     func popAlerts() -> [TorrentAlert]
+    /// Replaces the addresses refused; `.none` refuses nothing.
+    func setIPFilter(_ filter: TorrentIPFilter)
 }
 
 /// A tracker address and its tier, as a torrent's list holds them.

@@ -13,6 +13,8 @@ struct TorrentsSection: View {
     @State private var interfaces: [NetworkInterface] = []
     @State private var magnetHandler: URL?
     @State private var fileHandler: URL?
+    @State private var ipFilterText = ""
+    private var ipFilter: TorrentIPFilterLoader { TorrentIPFilterLoader.shared }
 
     private static let torrentType = UTType(importedAs: "org.bittorrent.torrent")
     /// Any magnet link: the system answers by its scheme.
@@ -33,6 +35,13 @@ struct TorrentsSection: View {
             Toggle(t("settings.torrents.localDiscovery"), isOn: $preferences.localDiscovery)
             Toggle(t("settings.torrents.encryption"), isOn: $preferences.requireEncryption)
             Text(t("settings.torrents.networkHint")).font(.caption).foregroundStyle(.secondary)
+            ipFilterRow
+
+            Toggle(t("settings.torrents.partialNames"), isOn: Binding(
+                get: { preferences.partialNames ?? false },
+                set: { preferences.partialNames = $0 }
+            ))
+            Text(t("settings.torrents.partialNamesHint")).font(.caption).foregroundStyle(.secondary)
 
             numberField(t("settings.torrents.download"), $preferences.downloadKB, unit: "KB/s")
             numberField(t("settings.torrents.upload"), $preferences.uploadKB, unit: "KB/s")
@@ -81,6 +90,7 @@ struct TorrentsSection: View {
         .onAppear {
             refresh()
             interfaces = NetworkInterface.available()
+            ipFilterText = preferences.ipFilterPath ?? ""
         }
         .onChange(of: preferences) { _, value in
             var value = value
@@ -91,8 +101,10 @@ struct TorrentsSection: View {
                 preferences = value
                 return
             }
+            let filterChanged = value.ipFilterPath != AppSettings.torrentPreferences().ipFilterPath
             AppSettings.setTorrentPreferences(value)
             Task { await AppServices.downloadManager.setTorrentSettings(AppServices.torrentSettings) }
+            if filterChanged { Task { await ipFilter.load() } }
         }
         .onChange(of: askBeforeQuitting) { _, on in AppSettings.setAskBeforeQuittingTorrents(on) }
     }
@@ -128,6 +140,75 @@ struct TorrentsSection: View {
                 .font(.caption)
             }
         }
+    }
+
+    // MARK: - IP filter
+
+    private var ipFilterRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(t("settings.torrents.ipFilter"), isOn: Binding(
+                get: { preferences.ipFilterPath != nil },
+                // On without a file until one is typed or chosen.
+                set: { preferences.ipFilterPath = $0 ? ipFilterText : nil }
+            ))
+            if preferences.ipFilterPath != nil {
+                HStack {
+                    TextField(
+                        t("settings.torrents.ipFilterFile"), text: $ipFilterText,
+                        prompt: Text(t("settings.torrents.ipFilterPrompt"))
+                    )
+                    .labelsHidden()
+                    .onSubmit { applyFilterPath() }
+                    Button(t("settings.browse")) {
+                        if let picked = Self.pickBlockList(current: ipFilterText.isEmpty ? nil : ipFilterText) {
+                            ipFilterText = picked
+                            applyFilterPath()
+                        }
+                    }
+                    Button(t("settings.torrents.ipFilterReload")) { applyFilterPath() }
+                }
+                .font(.caption)
+                switch ipFilter.status {
+                case .off:
+                    EmptyView()
+                case .needsFile:
+                    Text(t("settings.torrents.ipFilterNeedsFile")).font(.caption).foregroundStyle(.secondary)
+                case .loading:
+                    Text(t("settings.torrents.ipFilterLoading")).font(.caption).foregroundStyle(.secondary)
+                case .loaded(let ranges, let skipped):
+                    Text(skipped == 0
+                        ? t("settings.torrents.ipFilterLoaded", ["count": "\(ranges)"])
+                        : t("settings.torrents.ipFilterLoadedSkipped", ["count": "\(ranges)", "skipped": "\(skipped)"]))
+                        .font(.caption).foregroundStyle(.secondary)
+                case .failed(let message):
+                    Text(t("settings.torrents.ipFilterFailed", ["message": message])).font(.caption).foregroundStyle(.orange)
+                }
+            }
+            Text(t("settings.torrents.ipFilterHint")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Uses the typed path; the same path again reads the file again.
+    private func applyFilterPath() {
+        let path = (ipFilterText.trimmingCharacters(in: .whitespaces) as NSString).expandingTildeInPath
+        ipFilterText = path
+        if preferences.ipFilterPath == path {
+            Task { await ipFilter.load() }
+        } else {
+            // Saved and read by the change handler.
+            preferences.ipFilterPath = path
+        }
+    }
+
+    /// A block list file: ipfilter.dat, a PeerGuardian .p2p list or plain text.
+    private static func pickBlockList(current: String?) -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if let current { panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent() }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        return url.path
     }
 
     // MARK: - Interface

@@ -211,6 +211,11 @@ public actor DownloadManager {
         await torrentEngine.apply(settings)
     }
 
+    /// Addresses whose peers and trackers are refused; `.none` refuses nothing.
+    public func setTorrentIPFilter(_ filter: TorrentIPFilter) async {
+        await torrentEngine.setIPFilter(filter)
+    }
+
     /// Stops sharing a finished torrent; its files stay.
     public func stopSeeding(downloadId: Int64) async {
         await torrentEngine.stopSeeding(id: downloadId)

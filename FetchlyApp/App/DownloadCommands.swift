@@ -26,6 +26,13 @@ struct DownloadCommands: Commands {
                 WindowPresenter.showMainWindow()
             }
             .keyboardShortcut("n", modifiers: .command)
+            Button(t("menu.createTorrent")) {
+                let navigation = AppNavigationState.shared
+                navigation.selectedSection = .queue
+                navigation.showCreateTorrent = true
+                WindowPresenter.showMainWindow()
+            }
+            .keyboardShortcut("n", modifiers: [.command, .option])
         }
         CommandMenu(t("menu.downloads")) {
             Button(selected?.status == .paused ? t("queue.resume") : t("queue.pause")) {

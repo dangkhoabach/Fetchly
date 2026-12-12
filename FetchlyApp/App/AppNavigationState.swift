@@ -53,6 +53,8 @@ final class AppNavigationState {
     var pendingBatchText: String?
     /// Bumped to put the cursor in Home's link field (⌘N).
     var linkFieldFocusTick = 0
+    /// The Create Torrent sheet, shown over the queue.
+    var showCreateTorrent = false
 
     private init() {}
 }

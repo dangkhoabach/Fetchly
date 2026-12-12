@@ -58,10 +58,28 @@ public final class ServiceTorrentBackend: TorrentBackend {
         return hash
     }
 
-    public func createTorrent(path: String, webSeed: String?, isPrivate: Bool) throws -> Data {
-        switch call(.create(path: path, webSeed: webSeed, isPrivate: isPrivate)) {
+    /// The service makes it while this thread asks how far it got, a few
+    /// times a second.
+    public func createTorrent(_ params: TorrentCreateParams, progress: (Double) -> Bool) throws -> Data {
+        let job = Int.random(in: 1...Int.max)
+        let reply = OSAllocatedUnfairLock<TorrentServiceReply??>(initialState: nil)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let answer = self.call(.create(params, job: job))
+            reply.withLock { $0 = .some(answer) }
+            done.signal()
+        }
+        var stopped = false
+        while done.wait(timeout: .now() + .milliseconds(250)) == .timedOut {
+            guard !stopped, case .fraction(let fraction)? = call(.createProgress(job: job)) else { continue }
+            if !progress(fraction) {
+                stopped = true
+                _ = call(.cancelCreate(job: job))
+            }
+        }
+        switch reply.withLock({ $0 }) ?? nil {
         case .data(let data?)?: return data
-        case .failed(let message)?: throw TorrentError.rejected(message)
+        case .failed(let message)?: throw message == "\(TorrentError.cancelled)" ? TorrentError.cancelled : TorrentError.rejected(message)
         default: throw TorrentError.sessionUnavailable
         }
     }
@@ -167,6 +185,10 @@ final class RemoteTorrentSession: TorrentSessionHandle, @unchecked Sendable {
     func torrentFile(id: Int64) -> Data? {
         guard case .data(let data)? = call(.torrentFile(session: token, id: id)) else { return nil }
         return data
+    }
+
+    func setIPFilter(_ filter: TorrentIPFilter) {
+        _ = call(.setIPFilter(session: token, filter))
     }
 
     func popAlerts() -> [TorrentAlert] {

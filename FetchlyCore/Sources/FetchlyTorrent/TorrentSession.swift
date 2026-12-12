@@ -163,6 +163,17 @@ public final class TorrentSession: TorrentSessionHandle, @unchecked Sendable {
         return Data(bytes: data, count: size)
     }
 
+    public func setIPFilter(_ filter: TorrentIPFilter) {
+        filter.v4.withUnsafeBytes { v4 in
+            filter.v6.withUnsafeBytes { v6 in
+                ft_set_ip_filter(
+                    session, v4.bindMemory(to: UInt8.self).baseAddress, v4.count / 8,
+                    v6.bindMemory(to: UInt8.self).baseAddress, v6.count / 32
+                )
+            }
+        }
+    }
+
     public func popAlerts() -> [TorrentAlert] {
         var buffer = [ft_alert](repeating: ft_alert(), count: 64)
         var alerts: [TorrentAlert] = []
@@ -245,6 +256,7 @@ public final class TorrentSession: TorrentSessionHandle, @unchecked Sendable {
                     raw.local_discovery = settings.localDiscovery
                     raw.port_mapping = settings.portMapping
                     raw.require_encryption = settings.requireEncryption
+                    raw.partial_extension = settings.partialExtension
                     return body(&raw)
                 }
             }
@@ -289,17 +301,66 @@ extension TorrentInfo {
         return TorrentSession.text(hash)
     }
 
-    /// .torrent bytes for a file or a folder; `webSeed` is a web server
-    /// that has the same files.
-    static func create(path: String, webSeed: String? = nil, isPrivate: Bool = false) throws -> Data {
+    /// .torrent bytes for a file or a folder. `progress` hears the share
+    /// of pieces hashed; returning false stops the work.
+    static func create(_ params: TorrentCreateParams, progress: (Double) -> Bool) throws -> Data {
+        final class Context {
+            let progress: (Double) -> Bool
+            init(_ progress: @escaping (Double) -> Bool) { self.progress = progress }
+        }
+        let trackers = params.trackers.map { strdup($0.url) }
+        let seeds = params.webSeeds.map { strdup($0) }
+        defer { (trackers + seeds).forEach { free($0) } }
+        let tiers = params.trackers.map { Int32(clamping: $0.tier) }
         var data: UnsafeMutablePointer<UInt8>?
         var size = 0
         var error = [CChar](repeating: 0, count: 256)
-        guard ft_create_torrent(path, webSeed, isPrivate, &data, &size, &error, error.count), let data else {
-            throw TorrentError.rejected(TorrentSession.text(error))
+        let made = withoutActuallyEscaping(progress) { progress in
+            let context = Context(progress)
+            return withExtendedLifetime(context) {
+                params.path.withCString { path in
+                    (params.comment ?? "").withCString { comment in
+                        (params.creator ?? "").withCString { creator in
+                            trackers.map { UnsafePointer($0) }.withUnsafeBufferPointer { trackerList in
+                                tiers.withUnsafeBufferPointer { tierList in
+                                    seeds.map { UnsafePointer($0) }.withUnsafeBufferPointer { seedList in
+                                        var raw = ft_create_params()
+                                        raw.path = path
+                                        raw.trackers = trackerList.baseAddress
+                                        raw.tracker_tiers = tierList.baseAddress
+                                        raw.tracker_count = trackerList.count
+                                        raw.web_seeds = seedList.baseAddress
+                                        raw.web_seed_count = seedList.count
+                                        raw.comment = comment
+                                        raw.creator = creator
+                                        raw.is_private = params.isPrivate
+                                        raw.piece_size = Int32(clamping: params.pieceSize)
+                                        raw.context = Unmanaged.passUnretained(context).toOpaque()
+                                        raw.progress = { context, done, total in
+                                            guard let context, total > 0 else { return true }
+                                            let box = Unmanaged<Context>.fromOpaque(context).takeUnretainedValue()
+                                            return box.progress(Double(done) / Double(total))
+                                        }
+                                        return ft_create_torrent(&raw, &data, &size, &error, error.count)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        guard made, let data else {
+            let message = TorrentSession.text(error)
+            throw message == "stopped" ? TorrentError.cancelled : TorrentError.rejected(message)
         }
         defer { ft_free(data) }
         return Data(bytes: data, count: size)
+    }
+
+    /// The short form the tests use.
+    static func create(path: String, webSeed: String? = nil, isPrivate: Bool = false) throws -> Data {
+        try create(TorrentCreateParams(path: path, webSeeds: webSeed.map { [$0] } ?? [], isPrivate: isPrivate)) { _ in true }
     }
 }
 
@@ -324,7 +385,7 @@ public struct LibtorrentBackend: TorrentBackend {
         TorrentInfo.infoHash(ofMagnet: magnet)
     }
 
-    public func createTorrent(path: String, webSeed: String?, isPrivate: Bool) throws -> Data {
-        try TorrentInfo.create(path: path, webSeed: webSeed, isPrivate: isPrivate)
+    public func createTorrent(_ params: TorrentCreateParams, progress: (Double) -> Bool) throws -> Data {
+        try TorrentInfo.create(params, progress: progress)
     }
 }

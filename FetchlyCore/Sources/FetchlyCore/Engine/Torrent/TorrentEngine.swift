@@ -60,6 +60,7 @@ public actor TorrentEngine: DownloadEngine {
     /// Bytes per second that the app's own conditions allow, such as the
     /// slow speed of a schedule; nil for no limit.
     private var speedLimit: Int64?
+    private var ipFilter = TorrentIPFilter.none
     private var session: (any TorrentSessionHandle)?
     private var ticker: Task<Void, Never>?
     private var idleSince: ContinuousClock.Instant?
@@ -97,6 +98,14 @@ public actor TorrentEngine: DownloadEngine {
         guard bytesPerSecond != speedLimit else { return }
         speedLimit = bytesPerSecond
         session?.apply(effectiveSettings)
+    }
+
+    /// Addresses whose peers and trackers are refused, kept for every
+    /// session from now on.
+    public func setIPFilter(_ filter: TorrentIPFilter) {
+        guard filter != ipFilter else { return }
+        ipFilter = filter
+        session?.setIPFilter(filter)
     }
 
     private var effectiveSettings: TorrentSettings {
@@ -398,6 +407,7 @@ public actor TorrentEngine: DownloadEngine {
     private func openSession() throws -> any TorrentSessionHandle {
         if let session { return session }
         let session = try backend.openSession(effectiveSettings)
+        if ipFilter != .none { session.setIPFilter(ipFilter) }
         self.session = session
         idleSince = nil
         if ticker == nil {
@@ -733,12 +743,14 @@ public actor TorrentEngine: DownloadEngine {
         removeEmptyFolders(of: info, in: source)
     }
 
-    /// The paths inside `folder` that a torrent writes: its files and its
-    /// part file, without any that would lead out of `folder`.
+    /// The paths inside `folder` that a torrent writes: its files, under
+    /// their own names or as unfinished ones, and its part file, without
+    /// any that would lead out of `folder`.
     private static func ownNames(_ info: TorrentInfo, in folder: String) -> [String] {
         let base = URL(fileURLWithPath: folder).standardizedFileURL
         let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
-        let names = info.files.filter { !$0.isPad }.map(\.path) + ["." + info.infoHash + ".parts"]
+        let files = info.files.filter { !$0.isPad }.map(\.path)
+        let names = files + files.map { $0 + TorrentSettings.partialSuffix } + ["." + info.infoHash + ".parts"]
         return names.filter { base.appendingPathComponent($0).standardizedFileURL.path.hasPrefix(prefix) }
     }
 
