@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Sidebar shell — Home/Queue/Library/Watch + Settings as its own
-/// sidebar tab. Settings used to live in a separate `Settings {}` scene
+/// Sidebar shell: one list of downloads filtered by state or kind, the
+/// sources that add to it, and Settings as its own sidebar tab. Settings used to live in a separate `Settings {}` scene
 /// (its own floating window on Cmd+,); the app menu's Cmd+, and the menu bar
 /// tray's "Settings…" item both now just bring this window forward and
 /// select this same tab instead, so there's exactly one Settings surface
@@ -9,12 +9,14 @@ import SwiftUI
 struct ContentView: View {
     @Bindable private var navigation = AppNavigationState.shared
     @FocusState private var sidebarFocused: Bool
+    /// The sidebar groups folded away, by title key, one per line.
+    @SceneStorage("sidebar.collapsed") private var collapsed = ""
 
     var body: some View {
         NavigationSplitView {
             List(selection: $navigation.selectedSection) {
                 ForEach(SidebarSection.groups, id: \.titleKey) { group in
-                    Section {
+                    Section(isExpanded: expanded(group.titleKey)) {
                         ForEach(group.sections) { section in
                             // Every row's icon rendered accent-blue regardless of
                             // selection — the pill highlight was the only thing marking
@@ -32,6 +34,7 @@ struct ContentView: View {
                                 Image(systemName: section.systemImage)
                                     .foregroundStyle(section == navigation.selectedSection ? Color.primary : Color.secondary)
                             }
+                            .badge(badge(for: section))
                             .tag(section)
                         }
                     } header: {
@@ -40,44 +43,44 @@ struct ContentView: View {
                 }
             }
             // Settings is pinned under the list, as in the author's other apps.
+            // The list is long enough to scroll under it, so it gets a backing.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 SidebarSettingsRow(title: Text(SidebarSection.settings.label), isSelected: navigation.selectedSection == .settings) {
                     navigation.selectedSection = .settings
                 }
+                .background(.bar)
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
             .focused($sidebarFocused)
         } detail: {
-            // Home/Queue/Library/Watch stay mounted permanently (ZStack +
-            // opacity, not a `switch`) instead of being torn down and
-            // recreated every time the sidebar selection changes — a
-            // `switch` drops the non-selected case's view (and its
-            // `@State private var viewModel`) from the tree entirely, so a
-            // Home fetch in progress (or Watch's typed-but-unsubmitted URL,
-            // Library's search text) reset to empty the moment you switched
-            // away and back. Keeping them alive also lets Queue/Library's
-            // background poll loops (`.task { viewModel.start() }`) keep
-            // running while another tab is in front. Settings is layered on
-            // top instead of replacing the other four: it's pure
-            // `@AppStorage`, nothing transient to lose, so recreating it
-            // lazily via `if` is simpler and free — but it must overlay
-            // rather than swap out, or switching to Settings and back would
-            // tear the other four down all the same.
+            // Each section stays mounted (ZStack + opacity, not a `switch`):
+            // a `switch` drops the hidden ones' views and their `@State`, so a
+            // Home fetch in progress, a typed-but-unsubmitted URL or the
+            // list's search text would reset the moment you switched away and
+            // back, and the list's poll loop would stop. Every state and kind
+            // filter is the same `TransfersView`, so its selection and search
+            // carry across them. Settings is pure `@AppStorage`, nothing
+            // transient to lose, so it is made lazily, over the others.
             ZStack {
                 HomeView()
                     .opacity(navigation.selectedSection == .home ? 1 : 0)
                     .allowsHitTesting(navigation.selectedSection == .home)
-                QueueView()
-                    .opacity(navigation.selectedSection == .queue ? 1 : 0)
-                    .allowsHitTesting(navigation.selectedSection == .queue)
-                LibraryView()
-                    .opacity(navigation.selectedSection == .library ? 1 : 0)
-                    .allowsHitTesting(navigation.selectedSection == .library)
-                WatchView()
-                    .opacity(navigation.selectedSection == .watch ? 1 : 0)
-                    .allowsHitTesting(navigation.selectedSection == .watch)
-                if navigation.selectedSection == .settings {
-                    SettingsView()
+                TransfersView()
+                    .opacity(navigation.selectedSection.showsTransfers ? 1 : 0)
+                    .allowsHitTesting(navigation.selectedSection.showsTransfers)
+                ChannelsWatchView()
+                    .opacity(navigation.selectedSection == .channels ? 1 : 0)
+                    .allowsHitTesting(navigation.selectedSection == .channels)
+                TorrentFeedsView()
+                    .opacity(navigation.selectedSection == .feeds ? 1 : 0)
+                    .allowsHitTesting(navigation.selectedSection == .feeds)
+                RecentLinksView()
+                    .opacity(navigation.selectedSection == .recent ? 1 : 0)
+                    .allowsHitTesting(navigation.selectedSection == .recent)
+                switch navigation.selectedSection {
+                case .statistics: StatisticsView()
+                case .settings: SettingsView()
+                default: EmptyView()
                 }
             }
         }
@@ -91,5 +94,23 @@ struct ContentView: View {
         // `@FocusState` re-assigned right after every switch reclaims focus
         // for the sidebar instead of leaving it wherever the detail swap left it.
         .onChange(of: navigation.selectedSection) { _, _ in sidebarFocused = true }
+    }
+
+    /// Open unless the user folded it.
+    private func expanded(_ key: String) -> Binding<Bool> {
+        Binding(
+            get: { !collapsed.split(separator: "\n").contains(Substring(key)) },
+            set: { open in
+                var keys = collapsed.split(separator: "\n").map(String.init).filter { $0 != key }
+                if !open { keys.append(key) }
+                collapsed = keys.joined(separator: "\n")
+            }
+        )
+    }
+
+    /// How many rows each state filter holds; nothing on the other rows.
+    private func badge(for section: SidebarSection) -> Int {
+        guard case .transfers(let filter) = section, filter != .all else { return 0 }
+        return TransfersViewModel.shared.count(filter)
     }
 }

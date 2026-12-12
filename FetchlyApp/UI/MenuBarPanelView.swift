@@ -171,7 +171,7 @@ private struct TorrentUploadLine: View {
     }
 }
 
-/// One download in progress, waiting for a slot or paused; opens the queue.
+/// One download in progress, waiting for a slot or paused; opens the list.
 private struct DownloadRow: View {
     let download: Download
     @State private var isHovered = false
@@ -179,7 +179,7 @@ private struct DownloadRow: View {
     var body: some View {
         Button {
             StatusBarController.shared.closePanel()
-            AppNavigationState.shared.selectedSection = .queue
+            AppNavigationState.shared.selectedSection = .transfers(.all)
             WindowPresenter.showMainWindow()
         } label: {
             HStack(spacing: 8) {

@@ -77,7 +77,7 @@ struct HomeView: View {
                 }
             case .inQueue:
                 Button(t("home.duplicateShowQueue")) {
-                    navigation.selectedSection = .queue
+                    navigation.selectedSection = .transfers(.all)
                     Task { await viewModel.resolveDuplicate(downloadAgain: false) }
                 }
             case nil:
@@ -99,10 +99,10 @@ struct HomeView: View {
         // system and falls back to a generic floating switch instead of the
         // native round toolbar-button chrome (and its Liquid Glass material
         // on macOS 26+). The icon itself reflects on/off state.
-        // Guarded the same way as LibraryView's toolbar: `.toolbar` content
+        // Guarded the same way as the list's toolbar: `.toolbar` content
         // is collected regardless of this view's own opacity, and with all
-        // four tabs staying mounted at once it would otherwise keep showing
-        // up while another tab is active.
+        // sections staying mounted at once it would otherwise keep showing
+        // up while another section is active.
         .toolbar {
             if navigation.selectedSection == .home {
                 ToolbarItemGroup(placement: .automatic) {
@@ -606,7 +606,7 @@ struct HomeView: View {
                 .disabled(viewModel.batchRunning || (viewModel.batchLinks ?? []).isEmpty)
 
                 if !viewModel.batchRunning, !viewModel.batchItems.isEmpty {
-                    Button(t("nav.queue")) { AppNavigationState.shared.selectedSection = .queue }
+                    Button(t("transfers.all")) { AppNavigationState.shared.selectedSection = .transfers(.all) }
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                 }

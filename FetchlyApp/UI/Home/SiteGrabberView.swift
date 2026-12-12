@@ -85,7 +85,7 @@ struct SiteGrabberView: View {
                 Button(t("siteGrab.download", ["count": "\(viewModel.chosenShown.count)"])) {
                     Task {
                         if await viewModel.download() {
-                            AppNavigationState.shared.selectedSection = .queue
+                            AppNavigationState.shared.selectedSection = .transfers(.all)
                             dismiss()
                         }
                     }

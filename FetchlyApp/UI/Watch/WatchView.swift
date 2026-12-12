@@ -1,30 +1,8 @@
 import FetchlyCore
 import SwiftUI
 
-/// Channels and playlists whose new videos download, and torrent feeds.
-struct WatchView: View {
-    private enum Kind: Hashable { case channels, feeds }
-    @State private var kind = Kind.channels
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Picker(t("watch.kind"), selection: $kind) {
-                Text(t("watch.kindChannels")).tag(Kind.channels)
-                Text(t("watch.kindFeeds")).tag(Kind.feeds)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(.top, 12)
-            switch kind {
-            case .channels: ChannelsWatchView()
-            case .feeds: TorrentFeedsView()
-            }
-        }
-    }
-}
-
-private struct ChannelsWatchView: View {
+/// Channels and playlists whose new videos download.
+struct ChannelsWatchView: View {
     @State private var viewModel = WatchViewModel()
     @State private var pendingRemoveChannel: WatchedChannel?
 

@@ -48,8 +48,8 @@ enum BackgroundServices {
 
         NotificationManager.shared.onRouteSelected = { route in
             switch route {
-            case "queue": AppNavigationState.shared.selectedSection = .queue
-            case "library": AppNavigationState.shared.selectedSection = .library
+            case "queue": AppNavigationState.shared.selectedSection = .transfers(.all)
+            case "library": AppNavigationState.shared.selectedSection = .transfers(.finished)
             default: break
             }
         }

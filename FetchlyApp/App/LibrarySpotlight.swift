@@ -74,12 +74,12 @@ enum LibrarySpotlight {
         }
     }
 
-    /// The row a Spotlight result names, shown in the Library.
+    /// The row a Spotlight result names, shown in the transfer list.
     static func open(identifier: String) -> Bool {
         guard identifier.hasPrefix(prefix), let id = Int64(identifier.dropFirst(prefix.count)) else { return false }
         let navigation = AppNavigationState.shared
-        navigation.selectedSection = .library
-        navigation.pendingLibrarySelection = id
+        navigation.selectedSection = .transfers(.all)
+        navigation.pendingTransferSelection = id
         WindowPresenter.showMainWindow()
         return true
     }

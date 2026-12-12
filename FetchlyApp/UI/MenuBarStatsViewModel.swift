@@ -21,7 +21,7 @@ public final class MenuBarStatsViewModel {
     /// What the menu bar panel lists: downloading, then queued, then paused,
     /// each in queue order.
     nonisolated static func active(in downloads: [Download]) -> [Download] {
-        let ordered = QueueViewModel.ordered(downloads.filter(\.status.isActive))
+        let ordered = TransfersViewModel.ordered(downloads.filter(\.status.isActive))
         return ordered.filter { $0.status == .downloading || $0.status == .finishing }
             + ordered.filter { $0.status == .queued }
             + ordered.filter { $0.status == .paused }

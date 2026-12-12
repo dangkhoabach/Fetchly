@@ -28,7 +28,7 @@ struct DownloadCommands: Commands {
             .keyboardShortcut("n", modifiers: .command)
             Button(t("menu.createTorrent")) {
                 let navigation = AppNavigationState.shared
-                navigation.selectedSection = .queue
+                navigation.selectedSection = .transfers(.all)
                 navigation.showCreateTorrent = true
                 WindowPresenter.showMainWindow()
             }
@@ -37,7 +37,7 @@ struct DownloadCommands: Commands {
         CommandMenu(t("menu.downloads")) {
             Button(selected?.status == .paused ? t("queue.resume") : t("queue.pause")) {
                 guard let selected else { return }
-                Task { await QueueViewModel.togglePause(selected) }
+                Task { await TransfersViewModel.togglePause(selected) }
             }
             .keyboardShortcut(".", modifiers: .command)
             .disabled(!(selected.map { [.downloading, .queued, .paused].contains($0.status) } ?? false))

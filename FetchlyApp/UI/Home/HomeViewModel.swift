@@ -346,7 +346,7 @@ final class HomeViewModel {
         defer { starting = false }
         do {
             try await downloadManager.start(request, kind: kind, torrentMetadata: torrentMetadata)
-            AppNavigationState.shared.selectedSection = .queue
+            AppNavigationState.shared.selectedSection = .transfers(.all)
         } catch {
             errorMessage = "\(t("home.downloadStartError")): \(error)"
         }
