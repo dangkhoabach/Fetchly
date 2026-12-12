@@ -152,15 +152,18 @@ struct TransfersView: View {
                 if section == .transfers(.waiting), viewModel.search.isEmpty {
                     // Only the waiting ones can be reordered: the order is
                     // which starts next.
-                    ForEach(rows) { row($0) }
+                    ForEach(rows, id: \.listKey) { row($0) }
                         .onMove { viewModel.moveWaiting(from: $0, to: $1) }
                 } else {
-                    ForEach(rows) { download in
+                    ForEach(rows, id: \.listKey) { download in
                         row(download).onDrag { dragItem(download) }
                     }
                 }
             }
             .listStyle(.inset)
+            // A row the list adds without measuring it otherwise keeps the
+            // one-line height it guessed, cutting off everything under the name.
+            .environment(\.defaultMinListRowHeight, 55)
             // Space previews the selected file, as in Finder.
             .onKeyPress(.space) {
                 guard let url = selected?.finishedFile else { return .ignored }

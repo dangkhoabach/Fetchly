@@ -40,7 +40,7 @@ struct TorrentFeedsView: View {
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(viewModel.feeds) { feed in
+                List(viewModel.feeds, id: \.listKey) { feed in
                     row(feed)
                 }
                 .listStyle(.inset)
@@ -70,15 +70,16 @@ struct TorrentFeedsView: View {
                 Text(feed.title).font(.callout).lineLimit(1)
                 Text(verbatim: feed.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 if let error = feed.lastError {
+                    // One line, the rest on hover: the list doesn't grow a row it shows.
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange).lineLimit(2)
+                        .font(.caption).foregroundStyle(.orange).lineLimit(1).help(error)
                 } else {
                     Text(
                         feed.lastCheckedAt.map {
                             t("watch.lastChecked", ["time": $0.formatted(date: .abbreviated, time: .shortened)])
                         } ?? t("watch.neverChecked")
                     )
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 if let words = wordsSummary(feed) {
                     Text(words).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -168,5 +169,14 @@ private struct TorrentFeedEditor: View {
 
     private func intervalLabel(_ minutes: Int) -> String {
         minutes < 60 ? t("feeds.everyMinutes", ["count": "\(minutes)"]) : t("feeds.everyHours", ["count": "\(minutes / 60)"])
+    }
+}
+
+private extension TorrentFeed {
+    /// The row's identity in the list: its id and whether it shows the words
+    /// line. In a split view the list measures a row it adds once and keeps
+    /// that height, so a feed that gains or loses that line is a new row there.
+    var listKey: String {
+        "\(id ?? -1)-\(mustContain.isEmpty && mustNotContain.isEmpty ? "plain" : "words")"
     }
 }

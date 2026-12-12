@@ -205,6 +205,8 @@ struct TransferRow: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .monospacedDigit()
+        // One line at any width: the list doesn't grow a row it shows.
+        .lineLimit(1)
     }
 
     /// A finished torrent still sharing: how much it sent.
@@ -221,6 +223,8 @@ struct TransferRow: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .monospacedDigit()
+        // One line at any width: the list doesn't grow a row it shows.
+        .lineLimit(1)
     }
 
     // MARK: Buttons and menu
@@ -317,6 +321,13 @@ extension DownloadProgress {
 }
 
 extension Download {
+    /// The row's identity in the list: its id and whether it shows a bar.
+    /// In a split view the list measures a row it adds once and keeps that
+    /// height, so a row that gains or loses the bar is a new row there.
+    var listKey: String {
+        "\(id ?? -1)-\(status == .downloading || status == .finishing ? "bar" : "line")"
+    }
+
     /// The finished file, when it is still where it was saved.
     var finishedFile: URL? {
         guard status == .completed, let outputPath, FileManager.default.fileExists(atPath: outputPath) else { return nil }
