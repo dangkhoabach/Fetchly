@@ -61,7 +61,7 @@
     "message": "Fetchly chưa mở. Trong lúc đó file tải về vẫn do trình duyệt tải."
   },
   "appMissing": {
-    "message": "Máy Mac này chưa cài Fetchly, hoặc bản cài cũ hơn 3.2."
+    "message": "Máy Mac này chưa cài Fetchly, hoặc bản cài cũ hơn 3.0."
   },
   "status_queued": {
     "message": "Đang chờ"

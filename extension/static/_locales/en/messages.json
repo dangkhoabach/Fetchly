@@ -61,7 +61,7 @@
     "message": "Fetchly isn't open. Downloads stay in the browser until it is."
   },
   "appMissing": {
-    "message": "Fetchly isn't installed on this Mac, or is older than 3.2."
+    "message": "Fetchly isn't installed on this Mac, or is older than 3.0."
   },
   "status_queued": {
     "message": "Waiting"
