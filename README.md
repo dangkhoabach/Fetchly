@@ -47,6 +47,9 @@ also watch a channel or playlist and fetch new uploads as they appear.
   address; files downloaded before are skipped.
 - yt-dlp updates itself in the background, independently of the app's own releases. The
   update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
+- Spotlight finds finished downloads by their title, the site they came from or the file's
+  name, and opens them in the Library. Settings › Output turns this off and takes them out of
+  Spotlight.
 - Notifications, a menu bar panel with the downloads in progress and those waiting, light and
   dark appearance, English and Vietnamese.
 

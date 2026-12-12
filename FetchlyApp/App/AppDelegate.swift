@@ -1,4 +1,5 @@
 import AppKit
+import CoreSpotlight
 import FetchlyCore
 
 /// Minimal AppKit glue for the 2 behaviors SwiftUI Scenes don't expose (copied
@@ -38,6 +39,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// icon or opened with the app.
     func application(_ application: NSApplication, open urls: [URL]) {
         LinkInbox.open(urls)
+    }
+
+    /// A download chosen in Spotlight.
+    func application(
+        _ application: NSApplication, continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+    ) -> Bool {
+        guard userActivity.activityType == CSSearchableItemActionType,
+              let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String
+        else { return false }
+        return LibrarySpotlight.open(identifier: identifier)
     }
 
     /// ⌘V in the main window outside a text field pastes the links on the

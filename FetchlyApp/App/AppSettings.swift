@@ -17,6 +17,7 @@ enum AppSettings {
         static let cookiesBrowser = "dkb-downloader:cookiesBrowser"
         static let cookiesFile = "dkb-downloader:cookiesFile"
         static let notificationsEnabled = "dkb-downloader:notificationsEnabled"
+        static let spotlightLibrary = "dkb-downloader:spotlightLibrary"
         static let maxConcurrentDownloads = "dkb-downloader:maxConcurrentDownloads"
         static let clipboardSuggestions = "dkb-downloader:clipboardSuggestions"
         static let rateLimitMBs = "dkb-downloader:rateLimitMBs"
@@ -205,6 +206,11 @@ enum AppSettings {
 
     static func setTorrentPreferences(_ value: TorrentPreferences) {
         store(value, Keys.torrents)
+    }
+
+    /// Finished downloads appear in Spotlight. On by default.
+    static func spotlightLibrary() -> Bool {
+        defaults.object(forKey: Keys.spotlightLibrary) == nil ? true : defaults.bool(forKey: Keys.spotlightLibrary)
     }
 
     /// Quitting while torrents download or share asks first. On by default.

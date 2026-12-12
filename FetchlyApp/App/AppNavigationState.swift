@@ -55,6 +55,8 @@ final class AppNavigationState {
     var linkFieldFocusTick = 0
     /// The Create Torrent sheet, shown over the queue.
     var showCreateTorrent = false
+    /// A row for the Library to show, such as one chosen in Spotlight.
+    var pendingLibrarySelection: Int64?
 
     private init() {}
 }

@@ -50,6 +50,17 @@ struct LibraryView: View {
             }
         }
         .task { viewModel.start() }
+        // A row chosen elsewhere, such as in Spotlight: shown whatever the
+        // filters were.
+        .task(id: navigation.pendingLibrarySelection) {
+            guard let id = navigation.pendingLibrarySelection else { return }
+            navigation.pendingLibrarySelection = nil
+            viewModel.tab = .downloads
+            viewModel.search = ""
+            viewModel.categoryFilter = nil
+            viewModel.statusFilter = .all
+            selection = id
+        }
         .inspector(isPresented: Binding(get: { showInspector && viewModel.tab == .downloads }, set: { showInspector = $0 })) {
             DownloadInspector(download: viewModel.records.first { $0.id == selection })
         }

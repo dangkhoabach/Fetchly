@@ -9978,6 +9978,40 @@
           }
         }
       }
+    },
+    "settings.spotlight": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show finished downloads in Spotlight"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện các tệp đã tải trong Spotlight"
+          }
+        }
+      }
+    },
+    "settings.spotlightHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search by title, site or file name; choosing a result opens it in the Library."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm theo tiêu đề, trang web hay tên tệp; chọn một kết quả sẽ mở nó trong Lịch sử."
+          }
+        }
+      }
     }
   },
   "version": "1.1"

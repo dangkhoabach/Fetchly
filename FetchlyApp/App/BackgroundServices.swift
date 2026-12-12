@@ -9,6 +9,7 @@ enum BackgroundServices {
     static func start() {
         DownloadEventCenter.shared.start()
         DownloadListStore.shared.start()
+        LibrarySpotlight.start()
         // Downloads still waiting when the app last quit start again, under
         // the speed limit and the holds from the start.
         Task {

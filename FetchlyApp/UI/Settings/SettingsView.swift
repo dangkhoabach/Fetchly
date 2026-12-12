@@ -26,6 +26,7 @@ struct SettingsView: View {
     @AppStorage("dkb-downloader:perHostConnections") private var perHostConnections = 8
     @AppStorage("dkb-downloader:resumeOnLaunch") private var resumeOnLaunch = true
     @AppStorage("dkb-downloader:preventSleep") private var preventSleep = true
+    @AppStorage("dkb-downloader:spotlightLibrary") private var spotlightLibrary = true
 
     @State private var ytdlpVersion: String?
     @State private var checkingYtdlpUpdate = false
@@ -46,6 +47,9 @@ struct SettingsView: View {
                     Text("MP4").tag("mp4")
                     Text("MKV").tag("mkv")
                 }
+                Toggle(t("settings.spotlight"), isOn: $spotlightLibrary)
+                    .onChange(of: spotlightLibrary) { _, _ in LibrarySpotlight.sync() }
+                Text(t("settings.spotlightHint")).font(.caption).foregroundStyle(.secondary)
             }
 
             Section(t("settings.section.appearance")) {

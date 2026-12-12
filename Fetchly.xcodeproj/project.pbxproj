@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		40513CBFE5DC2EF486D0F1D6 /* LibrarySpotlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C8F8F717436D872D81E0D62 /* LibrarySpotlight.swift */; };
 		125678A03473ACAE4803BD3B /* TorrentIPFilterLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AFDAF2F41750F6A2C5DFBE0 /* TorrentIPFilterLoader.swift */; };
 		F095C97ECE735329917BE254 /* CreateTorrentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF573BC0D526E51333C80D86 /* CreateTorrentViewModel.swift */; };
 		B48B2FB10A3D2A63B93BCAD9 /* CreateTorrentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39649B9CAD0A611080398502 /* CreateTorrentView.swift */; };
@@ -127,6 +128,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		1C8F8F717436D872D81E0D62 /* LibrarySpotlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySpotlight.swift; sourceTree = "<group>"; };
 		4AFDAF2F41750F6A2C5DFBE0 /* TorrentIPFilterLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TorrentIPFilterLoader.swift; sourceTree = "<group>"; };
 		DF573BC0D526E51333C80D86 /* CreateTorrentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateTorrentViewModel.swift; sourceTree = "<group>"; };
 		39649B9CAD0A611080398502 /* CreateTorrentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateTorrentView.swift; sourceTree = "<group>"; };
@@ -404,6 +406,7 @@
 		E2C1D3857CBFCCF451E8776A /* App */ = {
 			isa = PBXGroup;
 			children = (
+				1C8F8F717436D872D81E0D62 /* LibrarySpotlight.swift */,
 				4AFDAF2F41750F6A2C5DFBE0 /* TorrentIPFilterLoader.swift */,
 				8FDB0F75A2B0CDA388E718A0 /* BrowserBridge.swift */,
 				140ACD369910C72DA4C6D463 /* DownloadCommands.swift */,
@@ -605,6 +608,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				40513CBFE5DC2EF486D0F1D6 /* LibrarySpotlight.swift in Sources */,
 				125678A03473ACAE4803BD3B /* TorrentIPFilterLoader.swift in Sources */,
 				F095C97ECE735329917BE254 /* CreateTorrentViewModel.swift in Sources */,
 				B48B2FB10A3D2A63B93BCAD9 /* CreateTorrentView.swift in Sources */,
