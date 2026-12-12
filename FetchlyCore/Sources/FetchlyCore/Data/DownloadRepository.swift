@@ -133,6 +133,43 @@ public struct DownloadRepository: Sendable {
         }
     }
 
+    /// Changes the request a row starts with from now on; nothing for rows
+    /// without one.
+    public func updateRequest(id: Int64, _ change: (inout StartDownloadRequest) -> Void) throws {
+        try dbQueue.write { db in
+            _ = try Self.updateRequest(db, id: id, change)
+        }
+    }
+
+    /// The row's files moved to `outputDir`: its request, its folder and the
+    /// path of what it finished follow.
+    public func relocate(id: Int64, outputDir: String) throws {
+        try dbQueue.write { db in
+            guard let old = try Self.updateRequest(db, id: id, { $0.outputDir = outputDir }) else { return }
+            try db.execute(sql: "UPDATE downloads SET output_dir = ? WHERE id = ?", arguments: [outputDir, id])
+            let prefix = old.outputDir.hasSuffix("/") ? old.outputDir : old.outputDir + "/"
+            guard let path = try String.fetchOne(db, sql: "SELECT output_path FROM downloads WHERE id = ?", arguments: [id]),
+                  path.hasPrefix(prefix)
+            else { return }
+            let moved = URL(fileURLWithPath: outputDir).appendingPathComponent(String(path.dropFirst(prefix.count))).path
+            try db.execute(sql: "UPDATE downloads SET output_path = ? WHERE id = ?", arguments: [moved, id])
+        }
+    }
+
+    /// The request as it was before `change`.
+    private static func updateRequest(
+        _ db: Database, id: Int64, _ change: (inout StartDownloadRequest) -> Void
+    ) throws -> StartDownloadRequest? {
+        guard let json = try String.fetchOne(db, sql: "SELECT request_json FROM downloads WHERE id = ?", arguments: [id])
+        else { return nil }
+        let old = try JSONDecoder().decode(StartDownloadRequest.self, from: Data(json.utf8))
+        var request = old
+        change(&request)
+        let updated = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
+        try db.execute(sql: "UPDATE downloads SET request_json = ? WHERE id = ?", arguments: [updated, id])
+        return old
+    }
+
     public func status(id: Int64) throws -> DownloadStatus? {
         try dbQueue.read { db in
             try String.fetchOne(db, sql: "SELECT status FROM downloads WHERE id = ?", arguments: [id])

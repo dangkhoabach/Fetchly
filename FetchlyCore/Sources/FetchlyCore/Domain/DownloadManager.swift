@@ -109,6 +109,9 @@ public actor DownloadManager {
     /// Running downloads a hold stopped: their pause puts them back in the
     /// queue instead of leaving them paused.
     private var heldBack: Set<Int64> = []
+    /// Torrents whose files are moving while out of the session: they wait
+    /// in the queue, and nothing deletes them meanwhile.
+    private var moving: Set<Int64> = []
     /// The least free space a download folder's disk keeps; nil checks nothing.
     private var minimumFreeSpace: Int64?
     private let freeSpace: @Sendable (String) -> Int64?
@@ -219,6 +222,87 @@ public actor DownloadManager {
         await torrentEngine.status(id: downloadId)
     }
 
+    /// What the inspector shows of a torrent row. One outside the session
+    /// has no status, peers or pieces: its files come from its metadata,
+    /// with the choices of its request.
+    public func torrentDetails(downloadId: Int64) async -> TorrentDetails? {
+        if let details = await torrentEngine.details(id: downloadId) { return details }
+        guard let state = try? downloadRepo.torrentState(id: downloadId), let metadata = state.metadata,
+              let info = try? TorrentInfo.parse(metadata)
+        else { return nil }
+        let priorities = (try? downloadRepo.request(id: downloadId))?.filePriorities
+        let files = info.files.enumerated().map { index, file in
+            var file = file
+            if let priorities, index < priorities.count { file.priority = priorities[index] }
+            if state.completed, file.priority > 0 { file.done = file.size }
+            return file
+        }
+        return TorrentDetails(status: nil, files: files, peers: [], trackers: [], pieces: [])
+    }
+
+    /// Files to download or skip, kept for later starts and applied at once
+    /// to a running torrent. One file at least stays wanted, and a finished
+    /// torrent keeps what it has.
+    public func setTorrentFilePriorities(downloadId: Int64, _ priorities: [UInt8]) async throws {
+        guard priorities.contains(where: { $0 > 0 }) else {
+            throw TorrentError.rejected("At least one file must be downloaded")
+        }
+        guard try downloadRepo.status(id: downloadId) != .completed else {
+            throw TorrentError.rejected("The torrent has finished")
+        }
+        try downloadRepo.updateRequest(id: downloadId) { $0.filePriorities = priorities }
+        await torrentEngine.setFilePriorities(id: downloadId, priorities)
+    }
+
+    /// In order, both ends of each file first, so a video plays early.
+    public func setTorrentSequential(downloadId: Int64, _ sequential: Bool) async throws {
+        try downloadRepo.updateRequest(id: downloadId) { $0.sequential = sequential }
+        await torrentEngine.setSequential(id: downloadId, sequential)
+    }
+
+    public func setTorrentLimits(downloadId: Int64, _ limits: TorrentLimits) async throws {
+        try await torrentEngine.setLimits(id: downloadId, limits)
+    }
+
+    /// For a torrent in the session.
+    public func setTorrentTrackers(downloadId: Int64, _ trackers: [(url: String, tier: Int)]) async {
+        await torrentEngine.setTrackers(id: downloadId, trackers)
+    }
+
+    /// Checks a torrent's files again, at once or when it next starts.
+    public func recheckTorrent(downloadId: Int64) async {
+        await torrentEngine.recheck(id: downloadId)
+    }
+
+    /// Shares a finished torrent again.
+    public func startSeeding(downloadId: Int64) async {
+        guard !moving.contains(downloadId), (try? downloadRepo.status(id: downloadId)) == .completed else { return }
+        await torrentEngine.startSeeding(id: downloadId)
+    }
+
+    /// Moves a torrent's files to `folder`, and the row with them: through
+    /// libtorrent while it is in the session, else directly, while the row
+    /// waits. Throws when a file of the same name is already there.
+    public func moveTorrent(downloadId: Int64, to folder: String) async throws {
+        if await torrentEngine.status(id: downloadId) != nil {
+            try await torrentEngine.move(id: downloadId, to: folder)
+            return
+        }
+        guard running[downloadId] == nil, !moving.contains(downloadId),
+              let request = try downloadRepo.request(id: downloadId)
+        else { throw TorrentError.rejected("The torrent can't move now") }
+        moving.insert(downloadId)
+        defer { moving.remove(downloadId) }
+        if let metadata = try downloadRepo.torrentState(id: downloadId)?.metadata {
+            let source = request.outputDir
+            try await Task.detached { try TorrentEngine.moveFiles(of: metadata, from: source, to: folder) }.value
+        }
+        try downloadRepo.relocate(id: downloadId, outputDir: folder)
+        // It may have been queued meanwhile.
+        moving.remove(downloadId)
+        await admit()
+    }
+
     /// Connections per file download from now on; nil adjusts them.
     public func setHTTPConnections(_ connections: Int?) async {
         await httpEngine.setConnections(connections)
@@ -327,7 +411,7 @@ public actor DownloadManager {
     /// limit of downloads at a time.
     @discardableResult
     public func startNow(downloadId: Int64) async -> Bool {
-        guard !isShuttingDown, running[downloadId] == nil,
+        guard !isShuttingDown, running[downloadId] == nil, !moving.contains(downloadId),
               let status = try? downloadRepo.status(id: downloadId), status == .queued || status == .paused,
               let kind = try? downloadRepo.kind(id: downloadId)
         else { return false }
@@ -429,7 +513,7 @@ public actor DownloadManager {
         }
         // Not running: nothing to stop, so the row and its data go at once, or
         // a queued row would start later as if it had never been cancelled.
-        guard let status = try? downloadRepo.status(id: downloadId), status.isActive else { return }
+        guard !moving.contains(downloadId), let status = try? downloadRepo.status(id: downloadId), status.isActive else { return }
         try? downloadRepo.setStatus(id: downloadId, status: .canceled)
         try? downloadRepo.appendLog(id: downloadId, .canceled)
         await discardData(downloadId: downloadId)
@@ -441,7 +525,7 @@ public actor DownloadManager {
     /// finished torrent stops seeding. For a row about to be deleted from
     /// the library, or one that won't be retried.
     public func discardData(downloadId: Int64) async {
-        guard running[downloadId] == nil else { return }
+        guard running[downloadId] == nil, !moving.contains(downloadId) else { return }
         try? FileManager.default.removeItem(at: workDir(for: downloadId))
         await httpEngine.discard(id: downloadId)
         await torrentEngine.discard(id: downloadId)
@@ -555,7 +639,7 @@ public actor DownloadManager {
     private func admit(reportingFailuresExcept silentId: Int64? = nil) async -> [Int64: any Error] {
         guard !isShuttingDown, holds.isEmpty else { return [:] }
         var failures: [Int64: any Error] = [:]
-        let candidates = (try? downloadRepo.queuedCandidates()) ?? []
+        let candidates = ((try? downloadRepo.queuedCandidates()) ?? []).filter { !moving.contains($0.id) }
         let runningByKind = Dictionary(running.values.map { ($0, 1) }, uniquingKeysWith: +)
         let ids = QueueCoordinator.admissions(
             candidates: candidates, running: runningByKind, limits: .init(global: maxConcurrent)

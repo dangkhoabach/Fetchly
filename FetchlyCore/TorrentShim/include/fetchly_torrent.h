@@ -99,6 +99,9 @@ typedef enum {
     FT_ALERT_RESUME_FAILED = 5,
     /// The session couldn't listen; `id` is 0.
     FT_ALERT_LISTEN_FAILED = 6,
+    /// The files are in their new folder, which `message` holds.
+    FT_ALERT_STORAGE_MOVED = 7,
+    FT_ALERT_STORAGE_MOVE_FAILED = 8,
 } ft_alert_type;
 
 typedef struct {
@@ -118,7 +121,47 @@ typedef struct {
     uint8_t priority;
     /// Filler that aligns the next file to a piece; never shown.
     bool pad;
+    /// The pieces the file begins and ends in.
+    int32_t first_piece;
+    int32_t last_piece;
 } ft_file;
+
+typedef struct {
+    /// "address:port", with brackets around an IPv6 address.
+    char address[64];
+    /// The program the peer says it runs.
+    char client[64];
+    /// Bytes per second of file data.
+    int32_t download_rate;
+    int32_t upload_rate;
+    /// 0 to 1 of the torrent the peer has.
+    float progress;
+    bool seed;
+    /// The peer connected to us.
+    bool incoming;
+    bool encrypted;
+    bool utp;
+} ft_peer;
+
+typedef enum {
+    FT_TRACKER_IDLE = 0,
+    FT_TRACKER_WORKING = 1,
+    FT_TRACKER_UPDATING = 2,
+    FT_TRACKER_ERROR = 3,
+} ft_tracker_state;
+
+typedef struct {
+    char url[512];
+    int32_t tier;
+    ft_tracker_state state;
+    /// The tracker's own message, or the error.
+    char message[256];
+    /// From the tracker's last answer; -1 when unknown.
+    int32_t seeds;
+    int32_t peers;
+    /// Seconds until the next announce; -1 when none is planned.
+    int64_t next_announce;
+} ft_tracker;
 
 typedef struct {
     char name[256];
@@ -147,8 +190,24 @@ void ft_remove(ft_session *session, int64_t id, bool delete_files);
 void ft_save_resume(ft_session *session, int64_t id);
 /// Bytes per second for one torrent; 0 for no limit.
 void ft_set_limits(ft_session *session, int64_t id, int download_limit, int upload_limit);
+/// In order, the first and last piece of every wanted file before the rest,
+/// so a video can play before it is complete.
 void ft_set_sequential(ft_session *session, int64_t id, bool sequential);
 void ft_set_file_priorities(ft_session *session, int64_t id, const uint8_t *priorities, size_t count);
+/// Checks the files on disk again; the torrent downloads what is missing.
+void ft_force_recheck(ft_session *session, int64_t id);
+/// Moves the files to `path`, answered by FT_ALERT_STORAGE_MOVED or
+/// FT_ALERT_STORAGE_MOVE_FAILED. Fails when a file is already there.
+void ft_move_storage(ft_session *session, int64_t id, const char *path);
+/// Fills up to `max` peers and returns how many it filled.
+int ft_get_peers(ft_session *session, int64_t id, ft_peer *peers, int max);
+/// Fills up to `max` trackers and returns how many it filled.
+int ft_get_trackers(ft_session *session, int64_t id, ft_tracker *trackers, int max);
+/// Replaces the torrent's trackers; a lower tier is asked first.
+void ft_set_trackers(ft_session *session, int64_t id, const char *const *urls, const int32_t *tiers, size_t count);
+/// Sets `have[i]` to 1 for each piece the torrent has, up to `max`, and
+/// returns how many pieces it has in all; 0 before its metadata is known.
+int ft_get_pieces(ft_session *session, int64_t id, uint8_t *have, int max);
 /// Fills up to `max` files from index `first` and returns how many the
 /// torrent has; 0 before its metadata is known.
 int ft_get_files(ft_session *session, int64_t id, int first, ft_file *files, int max);
@@ -172,7 +231,9 @@ char *ft_magnet_link(const void *torrent, size_t size);
 /// `hash` (41 bytes). False when the link names none.
 bool ft_magnet_info_hash(const char *magnet, char *hash);
 /// Makes .torrent bytes for a file or a folder, freed with ft_free.
-bool ft_create_torrent(const char *path, uint8_t **data, size_t *size, char *error, size_t error_size);
+/// `web_seed` may be NULL.
+bool ft_create_torrent(const char *path, const char *web_seed, bool is_private, uint8_t **data, size_t *size,
+                       char *error, size_t error_size);
 void ft_free(void *pointer);
 
 #ifdef __cplusplus

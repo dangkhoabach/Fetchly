@@ -46,8 +46,10 @@ public actor TorrentEngine: DownloadEngine {
         var waitingSince: ContinuousClock.Instant?
         var lastProgressSave: ContinuousClock.Instant
         var lastResumeSave: ContinuousClock.Instant
-        var ratioLimit: Double?
-        var seedingMinutes: Int?
+        var limits: TorrentLimits
+        /// Files on their way to another folder; the torrent stays in the
+        /// session until they are there.
+        var move: (folder: String, continuation: CheckedContinuation<Void, any Error>)?
     }
 
     private let store: any TorrentStateStore
@@ -113,12 +115,12 @@ public actor TorrentEngine: DownloadEngine {
         }
         try FileManager.default.createDirectory(atPath: request.outputDir, withIntermediateDirectories: true)
         let session = try openSession()
-        // Resume data carries the file choices made since, so the request's
-        // own choices only apply to a fresh start.
+        // The request holds the latest file choices; they apply over the
+        // resume data's.
         func add(resume: Data?) throws {
             try session.add(
                 id: id, savePath: request.outputDir, torrent: state?.metadata, magnet: magnet, resume: resume,
-                priorities: resume == nil ? request.filePriorities : nil, sequential: request.sequential ?? false
+                priorities: request.filePriorities, sequential: request.sequential ?? false
             )
         }
         do {
@@ -128,10 +130,11 @@ public actor TorrentEngine: DownloadEngine {
             try store.saveResumeData(id: id, nil)
             try add(resume: nil)
         }
+        let limits = state?.limits ?? TorrentLimits()
+        session.setLimits(id: id, download: limits.downloadLimit, upload: limits.uploadLimit)
         let now = ContinuousClock.now
         torrents[id] = Torrent(
-            request: request, phase: .downloading, lastProgressSave: now, lastResumeSave: now,
-            ratioLimit: state?.ratioLimit, seedingMinutes: state?.seedingMinutes
+            request: request, phase: .downloading, lastProgressSave: now, lastResumeSave: now, limits: limits
         )
     }
 
@@ -143,8 +146,7 @@ public actor TorrentEngine: DownloadEngine {
 
     public func cancel(id: Int64, deleteData: Bool) {
         guard let torrent = torrents[id], torrent.phase != .seeding, torrent.phase != .stopping else { return }
-        session?.remove(id: id, deleteFiles: deleteData)
-        torrents[id] = nil
+        drop(id, deleteFiles: deleteData)
         if deleteData { try? store.saveResumeData(id: id, nil) }
         eventsContinuation.yield(.canceled(id: id))
     }
@@ -166,6 +168,15 @@ public actor TorrentEngine: DownloadEngine {
         return session?.status(id: id)
     }
 
+    /// Everything known of a torrent in the session, seeding ones included.
+    public func details(id: Int64) -> TorrentDetails? {
+        guard torrents[id] != nil, let session, let status = session.status(id: id) else { return nil }
+        return TorrentDetails(
+            status: status, files: session.files(id: id), peers: session.peers(id: id),
+            trackers: session.trackers(id: id), pieces: session.pieces(id: id)
+        )
+    }
+
     /// Every running and seeding torrent stores its resume data now.
     public func checkpointAll() {
         guard let session else { return }
@@ -178,14 +189,75 @@ public actor TorrentEngine: DownloadEngine {
     /// the state it kept. A finished one stops seeding and keeps its files.
     public func discard(id: Int64) {
         if let torrent = torrents[id], torrent.phase == .seeding || torrent.phase == .stopping {
-            session?.remove(id: id, deleteFiles: false)
-            torrents[id] = nil
+            drop(id, deleteFiles: false)
         }
         guard let state = try? store.torrentState(id: id) else { return }
         if !state.completed, let metadata = state.metadata, let folder = try? store.request(id: id)?.outputDir {
             Self.removeFiles(of: metadata, in: folder)
         }
         try? store.clearTorrentState(id: id)
+    }
+
+    // MARK: - Changes
+
+    /// Files to download or skip from now on, for a torrent that is
+    /// downloading. The caller keeps them in the row's request.
+    public func setFilePriorities(id: Int64, _ priorities: [UInt8]) {
+        guard let session, torrents[id]?.phase == .downloading else { return }
+        torrents[id]?.request.filePriorities = priorities
+        session.setFilePriorities(id: id, priorities)
+    }
+
+    public func setSequential(id: Int64, _ sequential: Bool) {
+        guard let session, torrents[id] != nil else { return }
+        torrents[id]?.request.sequential = sequential
+        session.setSequential(id: id, sequential)
+    }
+
+    /// The torrent's own limits from now on, kept for later starts.
+    public func setLimits(id: Int64, _ limits: TorrentLimits) throws {
+        try store.setTorrentLimits(id: id, limits)
+        guard torrents[id] != nil else { return }
+        torrents[id]?.limits = limits
+        session?.setLimits(id: id, download: limits.downloadLimit, upload: limits.uploadLimit)
+    }
+
+    /// Replaces the trackers of a torrent in the session; its resume data
+    /// keeps them for later starts.
+    public func setTrackers(id: Int64, _ trackers: [(url: String, tier: Int)]) {
+        guard let session, let torrent = torrents[id] else { return }
+        session.setTrackers(id: id, trackers)
+        if torrent.phase == .downloading || torrent.phase == .seeding { requestResumeData(id, from: session) }
+    }
+
+    /// Checks the files on disk again. A torrent outside the session
+    /// forgets its resume data, so it checks them when it starts.
+    public func recheck(id: Int64) {
+        guard let torrent = torrents[id] else {
+            try? store.saveResumeData(id: id, nil)
+            return
+        }
+        guard torrent.phase == .downloading || torrent.phase == .seeding else { return }
+        session?.forceRecheck(id: id)
+    }
+
+    /// Moves the files of a torrent in the session to `folder`, and the row
+    /// with them. Throws when a file of the same name is already there.
+    public func move(id: Int64, to folder: String) async throws {
+        guard let session, let torrent = torrents[id] else { throw TorrentError.rejected("The torrent is not running") }
+        guard torrent.move == nil else { throw TorrentError.rejected("The torrent's files are already moving") }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        try await withCheckedThrowingContinuation { continuation in
+            torrents[id]?.move = (folder, continuation)
+            session.moveStorage(id: id, to: folder)
+        }
+    }
+
+    /// Shares a finished torrent again, until its limits are reached.
+    public func startSeeding(id: Int64) {
+        guard torrents[id] == nil else { return }
+        try? store.setSeeding(id: id, true)
+        restoreSeeding()
     }
 
     // MARK: - Metadata
@@ -244,10 +316,10 @@ public actor TorrentEngine: DownloadEngine {
                 try? store.setSeeding(id: id, false)
                 continue
             }
+            session.setLimits(id: id, download: state.limits.downloadLimit, upload: state.limits.uploadLimit)
             let now = ContinuousClock.now
             torrents[id] = Torrent(
-                request: request, phase: .seeding, lastProgressSave: now, lastResumeSave: now,
-                ratioLimit: state.ratioLimit, seedingMinutes: state.seedingMinutes
+                request: request, phase: .seeding, lastProgressSave: now, lastResumeSave: now, limits: state.limits
             )
         }
     }
@@ -409,8 +481,7 @@ public actor TorrentEngine: DownloadEngine {
             eventsContinuation.yield(.finishing(id: id))
         case .error(let id, let message):
             guard let torrent = torrents[id] else { return }
-            session.remove(id: id, deleteFiles: false)
-            torrents[id] = nil
+            drop(id, deleteFiles: false)
             switch torrent.phase {
             case .seeding, .stopping:
                 try? store.setSeeding(id: id, false)
@@ -425,9 +496,40 @@ public actor TorrentEngine: DownloadEngine {
         case .resumeFailed(let id, _):
             // A magnet without metadata yet has nothing to save.
             resumeDataArrived(id, in: session)
+        case .storageMoved(let id):
+            guard let move = torrents[id]?.move else { return }
+            torrents[id]?.move = nil
+            torrents[id]?.request.outputDir = move.folder
+            try? store.relocate(id: id, outputDir: move.folder)
+            move.continuation.resume()
+            moveEnded(id)
+        case .storageMoveFailed(let id, let message):
+            guard let move = torrents[id]?.move else { return }
+            torrents[id]?.move = nil
+            move.continuation.resume(throwing: TorrentError.rejected(message))
+            moveEnded(id)
         case .listenFailed:
             break
         }
+    }
+
+    /// A pause, finish or stop that waited for the move goes on now, with
+    /// resume data that names the new folder.
+    private func moveEnded(_ id: Int64) {
+        guard let torrent = torrents[id], torrent.waitingSince == nil else { return }
+        switch torrent.phase {
+        case .pausing, .finishing, .stopping: waitForResumeData(id, phase: torrent.phase)
+        case .downloading, .seeding: break
+        }
+    }
+
+    /// The torrent leaves the session; a move still under way ends with an
+    /// error, as libtorrent won't report it any more.
+    private func drop(_ id: Int64, deleteFiles: Bool) {
+        session?.remove(id: id, deleteFiles: deleteFiles)
+        torrents.removeValue(forKey: id)?.move?.continuation.resume(
+            throwing: TorrentError.rejected("The torrent stopped before its files were moved")
+        )
     }
 
     private func requestResumeData(_ id: Int64, from session: TorrentSession) {
@@ -454,16 +556,16 @@ public actor TorrentEngine: DownloadEngine {
     private func resumeDataSettled(_ id: Int64, in session: TorrentSession) {
         guard let torrent = torrents[id], torrent.waitingSince != nil else { return }
         torrents[id]?.waitingSince = nil
+        // Moving files: it goes on once they are in the new folder.
+        guard torrent.move == nil else { return }
         switch torrent.phase {
         case .pausing:
-            session.remove(id: id, deleteFiles: false)
-            torrents[id] = nil
+            drop(id, deleteFiles: false)
             eventsContinuation.yield(.paused(id: id))
         case .finishing:
             complete(id, torrent, in: session)
         case .stopping:
-            session.remove(id: id, deleteFiles: false)
-            torrents[id] = nil
+            drop(id, deleteFiles: false)
         case .downloading, .seeding:
             break
         }
@@ -486,8 +588,7 @@ public actor TorrentEngine: DownloadEngine {
         if seeds && !seedingHeld {
             torrents[id]?.phase = .seeding
         } else {
-            session.remove(id: id, deleteFiles: false)
-            torrents[id] = nil
+            drop(id, deleteFiles: false)
         }
         try? store.setSeeding(id: id, seeds)
         eventsContinuation.yield(.completed(id: id, outputPath: output))
@@ -498,7 +599,7 @@ public actor TorrentEngine: DownloadEngine {
     }
 
     private func limits(_ torrent: Torrent) -> (ratio: Double?, minutes: Int?) {
-        (torrent.ratioLimit ?? settings.ratioLimit, torrent.seedingMinutes ?? settings.seedingMinutes)
+        (torrent.limits.ratioLimit ?? settings.ratioLimit, torrent.limits.seedingMinutes ?? settings.seedingMinutes)
     }
 
     /// A limit of 0 means not to seed at all.
@@ -512,12 +613,13 @@ public actor TorrentEngine: DownloadEngine {
         return Self.limitReached(ratio: limits.ratio, minutes: limits.minutes, status: status)
     }
 
-    /// Uploaded `ratio` times the wanted bytes, or seeded `minutes`.
+    /// Uploaded `ratio` times the wanted bytes, or seeded `minutes`. A nil
+    /// or negative limit never ends it.
     static func limitReached(ratio: Double?, minutes: Int?, status: TorrentStatus) -> Bool {
-        if let ratio, status.wanted > 0, Double(status.allTimeUpload) >= ratio * Double(status.wanted) {
+        if let ratio, ratio >= 0, status.wanted > 0, Double(status.allTimeUpload) >= ratio * Double(status.wanted) {
             return true
         }
-        if let minutes, status.seedingSeconds >= Int64(minutes) * 60 {
+        if let minutes, minutes >= 0, status.seedingSeconds >= Int64(minutes) * 60 {
             return true
         }
         return false
@@ -545,23 +647,79 @@ public actor TorrentEngine: DownloadEngine {
     /// folders it made that are empty now. Only paths inside `folder`.
     static func removeFiles(of metadata: Data, in folder: String) {
         guard let info = try? TorrentInfo.parse(metadata) else { return }
+        for name in ownNames(info, in: folder) {
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: folder).appendingPathComponent(name))
+        }
+        removeEmptyFolders(of: info, in: folder)
+    }
+
+    /// Moves the files a torrent wrote, and its part file, from one folder
+    /// to another, and removes the folders it leaves empty. Nothing moves
+    /// when a file of the same name is already in `target`.
+    static func moveFiles(of metadata: Data, from source: String, to target: String) throws {
+        let info = try TorrentInfo.parse(metadata)
+        let from = URL(fileURLWithPath: source), to = URL(fileURLWithPath: target)
+        let names = ownNames(info, in: source).filter {
+            FileManager.default.fileExists(atPath: from.appendingPathComponent($0).path)
+        }
+        if let clash = names.first(where: { FileManager.default.fileExists(atPath: to.appendingPathComponent($0).path) }) {
+            throw TorrentError.rejected("\(clash) is already in the new folder")
+        }
+        var moved: [String] = []
+        do {
+            for name in names {
+                let destination = to.appendingPathComponent(name)
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                try FileManager.default.moveItem(at: from.appendingPathComponent(name), to: destination)
+                moved.append(name)
+            }
+        } catch {
+            for name in moved.reversed() {
+                try? FileManager.default.moveItem(at: to.appendingPathComponent(name), to: from.appendingPathComponent(name))
+            }
+            removeEmptyFolders(of: info, in: target)
+            throw error
+        }
+        removeEmptyFolders(of: info, in: source)
+    }
+
+    /// The paths inside `folder` that a torrent writes: its files and its
+    /// part file, without any that would lead out of `folder`.
+    private static func ownNames(_ info: TorrentInfo, in folder: String) -> [String] {
+        let base = URL(fileURLWithPath: folder).standardizedFileURL
+        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        let names = info.files.filter { !$0.isPad }.map(\.path) + ["." + info.infoHash + ".parts"]
+        return names.filter { base.appendingPathComponent($0).standardizedFileURL.path.hasPrefix(prefix) }
+    }
+
+    /// The folders a torrent's files are in, inside `folder`, that hold
+    /// nothing now.
+    private static func removeEmptyFolders(of info: TorrentInfo, in folder: String) {
         let base = URL(fileURLWithPath: folder).standardizedFileURL
         let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
         var folders: Set<String> = []
-        for file in info.files where !file.isPad {
-            let url = base.appendingPathComponent(file.path).standardizedFileURL
-            guard url.path.hasPrefix(prefix) else { continue }
-            try? FileManager.default.removeItem(at: url)
-            var parent = url.deletingLastPathComponent()
+        for name in ownNames(info, in: folder) {
+            var parent = base.appendingPathComponent(name).standardizedFileURL.deletingLastPathComponent()
             while parent.path.hasPrefix(prefix) {
                 folders.insert(parent.path)
                 parent = parent.deletingLastPathComponent()
             }
         }
-        try? FileManager.default.removeItem(at: base.appendingPathComponent("." + info.infoHash + ".parts"))
         // Deepest first; rmdir leaves a folder that still holds anything.
         for path in folders.sorted(by: { $0.count > $1.count }) {
             rmdir(path)
         }
+    }
+
+    /// A file still downloading can open in a player once its last piece
+    /// and the first tenth of it, at least one piece, are in.
+    public static func canPreview(_ file: TorrentFile, pieces: [Bool]) -> Bool {
+        guard !file.isPad, file.priority > 0, file.size > 0 else { return false }
+        if file.done >= file.size { return true }
+        guard file.firstPiece >= 0, file.firstPiece <= file.lastPiece, file.lastPiece < pieces.count else { return false }
+        let head = max(1, Int((Double(file.lastPiece - file.firstPiece + 1) * 0.1).rounded(.up)))
+        return pieces[file.lastPiece] && pieces[file.firstPiece ..< file.firstPiece + head].allSatisfy { $0 }
     }
 }

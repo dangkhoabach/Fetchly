@@ -68,6 +68,49 @@ public struct TorrentFile: Sendable, Equatable {
     public var priority: UInt8
     /// Filler between files that is never shown or saved as a file.
     public var isPad: Bool
+    /// The pieces the file begins and ends in.
+    public var firstPiece: Int
+    public var lastPiece: Int
+}
+
+/// A peer the torrent is connected to.
+public struct TorrentPeer: Sendable, Equatable {
+    /// "address:port".
+    public var address: String
+    /// The program the peer says it runs.
+    public var client: String
+    /// Bytes per second of file data.
+    public var downloadRate: Int
+    public var uploadRate: Int
+    /// 0 to 1 of the torrent the peer has.
+    public var progress: Double
+    public var isSeed: Bool
+    /// The peer connected to us.
+    public var isIncoming: Bool
+    public var isEncrypted: Bool
+    public var usesUTP: Bool
+}
+
+public struct TorrentTracker: Sendable, Equatable {
+    public enum State: Sendable, Equatable {
+        /// Not asked yet.
+        case idle
+        case working
+        case updating
+        case failed
+    }
+
+    public var url: String
+    /// Trackers of a lower tier are asked first.
+    public var tier: Int
+    public var state: State
+    /// The tracker's own message, or why it failed.
+    public var message: String?
+    /// Counts from the tracker's last answer.
+    public var seeds: Int?
+    public var peers: Int?
+    /// Seconds until it is asked again.
+    public var nextAnnounce: Int?
 }
 
 public struct TorrentStatus: Sendable, Equatable {
@@ -95,6 +138,17 @@ public struct TorrentStatus: Sendable, Equatable {
     public var error: String?
 }
 
+/// What the inspector shows of one torrent.
+public struct TorrentDetails: Sendable, Equatable {
+    /// nil when the torrent isn't in the session: queued, paused or done.
+    public var status: TorrentStatus?
+    public var files: [TorrentFile]
+    public var peers: [TorrentPeer]
+    public var trackers: [TorrentTracker]
+    /// One value per piece, true for those it has.
+    public var pieces: [Bool]
+}
+
 enum TorrentAlert: Equatable {
     case metadata(id: Int64)
     case finished(id: Int64)
@@ -102,6 +156,8 @@ enum TorrentAlert: Equatable {
     case resumeData(id: Int64, Data)
     case resumeFailed(id: Int64, message: String)
     case listenFailed(message: String)
+    case storageMoved(id: Int64)
+    case storageMoveFailed(id: Int64, message: String)
 }
 
 public enum TorrentError: Error, Equatable, CustomStringConvertible {
@@ -216,6 +272,62 @@ final class TorrentSession: @unchecked Sendable {
         priorities.withUnsafeBufferPointer { ft_set_file_priorities(session, id, $0.baseAddress, $0.count) }
     }
 
+    func forceRecheck(id: Int64) { ft_force_recheck(session, id) }
+
+    /// Answered by `.storageMoved` or `.storageMoveFailed`.
+    func moveStorage(id: Int64, to path: String) { ft_move_storage(session, id, path) }
+
+    func peers(id: Int64) -> [TorrentPeer] {
+        var buffer = [ft_peer](repeating: ft_peer(), count: 200)
+        let count = Int(ft_get_peers(session, id, &buffer, Int32(buffer.count)))
+        return buffer.prefix(count).map {
+            TorrentPeer(
+                address: Self.text($0.address), client: Self.text($0.client), downloadRate: Int($0.download_rate),
+                uploadRate: Int($0.upload_rate), progress: Double($0.progress), isSeed: $0.seed,
+                isIncoming: $0.incoming, isEncrypted: $0.encrypted, usesUTP: $0.utp
+            )
+        }
+    }
+
+    func trackers(id: Int64) -> [TorrentTracker] {
+        var buffer = [ft_tracker](repeating: ft_tracker(), count: 100)
+        let count = Int(ft_get_trackers(session, id, &buffer, Int32(buffer.count)))
+        return buffer.prefix(count).map {
+            let state: TorrentTracker.State = switch $0.state {
+            case FT_TRACKER_WORKING: .working
+            case FT_TRACKER_UPDATING: .updating
+            case FT_TRACKER_ERROR: .failed
+            default: .idle
+            }
+            let message = Self.text($0.message)
+            return TorrentTracker(
+                url: Self.text($0.url), tier: Int($0.tier), state: state, message: message.isEmpty ? nil : message,
+                seeds: $0.seeds < 0 ? nil : Int($0.seeds), peers: $0.peers < 0 ? nil : Int($0.peers),
+                nextAnnounce: $0.next_announce < 0 ? nil : Int($0.next_announce)
+            )
+        }
+    }
+
+    /// Trackers in the order given, each with its tier.
+    func setTrackers(id: Int64, _ trackers: [(url: String, tier: Int)]) {
+        let urls = trackers.map { strdup($0.url) }
+        defer { urls.forEach { free($0) } }
+        let tiers = trackers.map { Int32(clamping: $0.tier) }
+        urls.map { UnsafePointer($0) }.withUnsafeBufferPointer { list in
+            tiers.withUnsafeBufferPointer { ft_set_trackers(session, id, list.baseAddress, $0.baseAddress, list.count) }
+        }
+    }
+
+    /// One value per piece, true for those the torrent has; empty before
+    /// its metadata is known.
+    func pieces(id: Int64) -> [Bool] {
+        let total = Int(ft_get_pieces(session, id, nil, 0))
+        guard total > 0 else { return [] }
+        var have = [UInt8](repeating: 0, count: total)
+        let count = Int(ft_get_pieces(session, id, &have, Int32(total)))
+        return have.prefix(min(count, total)).map { $0 != 0 }
+    }
+
     /// Empty before the metadata is known.
     func files(id: Int64) -> [TorrentFile] {
         Self.pages { first, buffer, count in ft_get_files(session, id, first, buffer, count) }
@@ -245,6 +357,8 @@ final class TorrentSession: @unchecked Sendable {
                     alerts.append(.resumeData(id: raw.id, raw.data.map { Data(bytes: $0, count: raw.size) } ?? Data()))
                 case FT_ALERT_RESUME_FAILED: alerts.append(.resumeFailed(id: raw.id, message: message))
                 case FT_ALERT_LISTEN_FAILED: alerts.append(.listenFailed(message: message))
+                case FT_ALERT_STORAGE_MOVED: alerts.append(.storageMoved(id: raw.id))
+                case FT_ALERT_STORAGE_MOVE_FAILED: alerts.append(.storageMoveFailed(id: raw.id, message: message))
                 default: break
                 }
             }
@@ -284,7 +398,10 @@ final class TorrentSession: @unchecked Sendable {
             let total = buffer.withUnsafeMutableBufferPointer { read(first, $0.baseAddress!, pageSize) }
             let count = Int(min(pageSize, max(0, total - first)))
             files += buffer.prefix(count).map {
-                TorrentFile(path: text($0.path), size: $0.size, done: $0.done, priority: $0.priority, isPad: $0.pad)
+                TorrentFile(
+                    path: text($0.path), size: $0.size, done: $0.done, priority: $0.priority, isPad: $0.pad,
+                    firstPiece: Int($0.first_piece), lastPiece: Int($0.last_piece)
+                )
             }
             first += pageSize
             if first >= total { return files }
@@ -358,12 +475,13 @@ public struct TorrentInfo: Sendable, Equatable {
         return TorrentSession.text(hash)
     }
 
-    /// .torrent bytes for a file or a folder.
-    public static func create(path: String) throws -> Data {
+    /// .torrent bytes for a file or a folder; `webSeed` is a web server
+    /// that has the same files.
+    public static func create(path: String, webSeed: String? = nil, isPrivate: Bool = false) throws -> Data {
         var data: UnsafeMutablePointer<UInt8>?
         var size = 0
         var error = [CChar](repeating: 0, count: 256)
-        guard ft_create_torrent(path, &data, &size, &error, error.count), let data else {
+        guard ft_create_torrent(path, webSeed, isPrivate, &data, &size, &error, error.count), let data else {
             throw TorrentError.rejected(TorrentSession.text(error))
         }
         defer { ft_free(data) }

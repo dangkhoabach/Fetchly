@@ -177,7 +177,9 @@ public struct AppDatabase: Sendable {
                     resume_data BLOB,
                     seeding INTEGER NOT NULL DEFAULT 0,
                     ratio_limit REAL,
-                    seed_minutes_limit INTEGER
+                    seed_minutes_limit INTEGER,
+                    download_limit INTEGER,
+                    upload_limit INTEGER
                 );
                 """)
         }

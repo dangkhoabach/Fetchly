@@ -78,13 +78,14 @@ struct TorrentEngineTests {
     }
 
     private func harness(
-        _ swarm: Swarm, storeMetadata: Bool, priorities: [UInt8]? = nil, settings: TorrentSettings = loopback()
+        _ swarm: Swarm, storeMetadata: Bool, priorities: [UInt8]? = nil, sequential: Bool? = nil,
+        settings: TorrentSettings = loopback(), magnetSuffix: String = ""
     ) throws -> Harness {
         let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
-        let magnet = try #require(TorrentInfo.magnetLink(for: swarm.metadata))
+        let magnet = try #require(TorrentInfo.magnetLink(for: swarm.metadata)) + magnetSuffix
         let request = StartDownloadRequest(
             url: magnet, title: magnet, formatSelector: "", outputDir: outputDir.path, outputFormat: "",
-            filePriorities: priorities
+            filePriorities: priorities, sequential: sequential
         )
         let id = try repo.insertQueued(request: request, kind: .torrent, engine: "libtorrent")
         if storeMetadata {
@@ -136,9 +137,9 @@ struct TorrentEngineTests {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func expectSameFiles(_ swarm: Swarm, skipping skipped: Set<String> = []) throws {
+    private func expectSameFiles(_ swarm: Swarm, skipping skipped: Set<String> = [], in folder: URL? = nil) throws {
         for (path, data) in swarm.content {
-            let url = outputDir.appendingPathComponent(path)
+            let url = (folder ?? outputDir).appendingPathComponent(path)
             if skipped.contains(path) {
                 #expect(!FileManager.default.fileExists(atPath: url.path), "\(path) was skipped")
             } else {
@@ -256,6 +257,274 @@ struct TorrentEngineTests {
         #expect(try harness.repo.torrentState(id: harness.id)?.resumeData == nil)
     }
 
+    // MARK: - Changes while it runs
+
+    /// A file skipped at first and wanted halfway arrives too.
+    @Test func aFileChoiceChangesWhileItDownloads() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "late", files: ["first.bin": 2 << 20, "second.bin": 1 << 20], upload: 1 << 20)
+        let skipSecond = swarm.info.files.map { $0.path.hasSuffix("second.bin") ? UInt8(0) : 4 }
+        let harness = try harness(swarm, storeMetadata: true, priorities: skipSecond, settings: Self.loopback(ratio: 0))
+
+        try await harness.engine.start(harness.job)
+        try await until("a part arrived") {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            return (await harness.engine.snapshot(id: harness.id)?.downloadedBytes ?? 0) > 256 << 10
+        }
+        #expect(await harness.engine.snapshot(id: harness.id)?.totalBytes == 2 << 20)
+        await harness.engine.setFilePriorities(id: harness.id, swarm.info.files.map { _ in 4 })
+        let end = await event(harness, swarm, Self.ended)
+        #expect(end == .completed(id: harness.id, outputPath: outputDir.appendingPathComponent("late").path))
+        try expectSameFiles(swarm)
+    }
+
+    /// In order, both ends of the file come first: it can open in a player
+    /// long before it is complete.
+    @Test func inOrderABigFileCanPlayBeforeItIsDone() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "film.mp4", single: 4 << 20, upload: 256 << 10)
+        let harness = try harness(swarm, storeMetadata: true, sequential: true)
+
+        try await harness.engine.start(harness.job)
+        var seen: TorrentDetails?
+        try await until("the file could play", timeout: .seconds(20)) {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            seen = await harness.engine.details(id: harness.id)
+            guard let seen, let file = seen.files.first else { return false }
+            return TorrentEngine.canPreview(file, pieces: seen.pieces)
+        }
+        let details = try #require(seen)
+        let file = try #require(details.files.first)
+        #expect(file.done < file.size, "it could play before it was done")
+        #expect(details.pieces.last == true, "the last piece came early")
+        #expect(details.pieces.filter { $0 }.count < details.pieces.count / 2)
+        await harness.engine.cancel(id: harness.id, deleteData: true)
+    }
+
+    /// Per torrent, a download limit holds it back until lifted, and a
+    /// ratio of 0 ends seeding.
+    @Test func aTorrentsOwnLimitsApply() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "capped.bin", single: 4 << 20)
+        let harness = try harness(swarm, storeMetadata: true, settings: Self.loopback(ratio: -1, minutes: -1))
+        try await harness.engine.setLimits(id: harness.id, TorrentLimits(downloadLimit: 256 << 10))
+        #expect(try harness.repo.torrentState(id: harness.id)?.limits == TorrentLimits(downloadLimit: 256 << 10))
+
+        try await harness.engine.start(harness.job)
+        for _ in 0..<40 {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let early = await harness.engine.snapshot(id: harness.id)?.downloadedBytes ?? 0
+        #expect(early < 2 << 20, "held to its limit, not at loopback speed: \(early)")
+
+        try await harness.engine.setLimits(id: harness.id, TorrentLimits())
+        #expect(await event(harness, swarm, Self.ended) == .completed(
+            id: harness.id, outputPath: outputDir.appendingPathComponent("capped.bin").path
+        ))
+        #expect(await harness.engine.isSeeding(id: harness.id), "a negative limit never ends seeding")
+        try await harness.engine.setLimits(id: harness.id, TorrentLimits(ratioLimit: 0))
+        try await until("seeding stopped") { await !harness.engine.isSeeding(id: harness.id) }
+    }
+
+    /// Trackers edited while it runs stay so after a pause, even ones the
+    /// magnet link named.
+    @Test func editedTrackersOutliveAPause() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "tracked.bin", single: 4 << 20, upload: 512 << 10)
+        let harness = try harness(
+            swarm, storeMetadata: true, settings: Self.loopback(ratio: 0),
+            magnetSuffix: "&tr=http%3A%2F%2F127.0.0.1%3A9%2Fannounce"
+        )
+
+        try await harness.engine.start(harness.job)
+        #expect(await harness.engine.details(id: harness.id)?.trackers.map(\.url) == ["http://127.0.0.1:9/announce"])
+        await harness.engine.setTrackers(id: harness.id, [("http://127.0.0.1:7/announce", 0), ("udp://127.0.0.1:8", 1)])
+        try await until("the trackers changed") {
+            await harness.engine.details(id: harness.id)?.trackers.map(\.url) == ["http://127.0.0.1:7/announce", "udp://127.0.0.1:8"]
+        }
+        await harness.engine.pause(id: harness.id)
+        #expect(await event(harness, swarm, Self.ended) == .paused(id: harness.id))
+
+        await harness.log.clear()
+        try await harness.engine.start(harness.job)
+        let trackers = await harness.engine.details(id: harness.id)?.trackers
+        #expect(trackers?.map(\.url) == ["http://127.0.0.1:7/announce", "udp://127.0.0.1:8"])
+        #expect(trackers?.map(\.tier) == [0, 1])
+        await harness.engine.cancel(id: harness.id, deleteData: true)
+    }
+
+    /// A file changed on disk after it finished: a recheck finds it, and
+    /// seeding stops rather than download it again.
+    @Test func aRecheckFindsAChangedFile() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "checked.bin", single: 1 << 20)
+        let harness = try harness(swarm, storeMetadata: true)
+        try await harness.engine.start(harness.job)
+        _ = await event(harness, swarm, Self.ended)
+        #expect(await harness.engine.isSeeding(id: harness.id))
+
+        let file = outputDir.appendingPathComponent("checked.bin")
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.write(contentsOf: Data(repeating: 0, count: 4096))
+        try handle.close()
+        await harness.engine.recheck(id: harness.id)
+        try await until("seeding stopped") { await !harness.engine.isSeeding(id: harness.id) }
+        #expect(try harness.repo.torrentState(id: harness.id)?.seeding == false)
+
+        // Out of the session, a recheck waits for the next start.
+        try await until("out of the session") { await harness.engine.status(id: harness.id) == nil }
+        #expect(try harness.repo.torrentState(id: harness.id)?.resumeData != nil)
+        await harness.engine.recheck(id: harness.id)
+        #expect(try harness.repo.torrentState(id: harness.id)?.resumeData == nil)
+    }
+
+    /// While seeding, the files move through libtorrent and the row
+    /// follows; a file of the same name in the way stops the move.
+    @Test func aSeedingTorrentMovesToAnotherFolder() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "box", files: ["a.bin": 1 << 20, "in/b.bin": 256 << 10])
+        let harness = try harness(swarm, storeMetadata: true, settings: Self.loopback(ratio: -1))
+        try await harness.engine.start(harness.job)
+        let end = await event(harness, swarm, Self.ended)
+        guard case .completed(_, let outputPath) = end else { return }
+        try harness.repo.setStatus(id: harness.id, status: .completed)
+        try harness.repo.setOutputPath(id: harness.id, outputPath: outputPath)
+
+        let target = root.appendingPathComponent("moved")
+        try FileManager.default.createDirectory(at: target.appendingPathComponent("box"), withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: target.appendingPathComponent("box/a.bin"))
+        await #expect(throws: TorrentError.self) { try await harness.engine.move(id: harness.id, to: target.path) }
+        #expect(try harness.repo.request(id: harness.id)?.outputDir == outputDir.path)
+        try expectSameFiles(swarm)
+        try FileManager.default.removeItem(at: target)
+
+        try await harness.engine.move(id: harness.id, to: target.path)
+        #expect(await harness.engine.isSeeding(id: harness.id))
+        #expect(try harness.repo.request(id: harness.id)?.outputDir == target.path)
+        #expect(try harness.repo.outputPath(id: harness.id) == target.appendingPathComponent("box").path)
+        #expect(!FileManager.default.fileExists(atPath: outputDir.appendingPathComponent("box").path))
+        for (path, data) in swarm.content {
+            #expect(try Data(contentsOf: target.appendingPathComponent(path)) == data)
+        }
+        await harness.engine.stopSeeding(id: harness.id)
+        try await until("seeding stopped") { await !harness.engine.isSeeding(id: harness.id) }
+    }
+
+    /// Out of the session, the files move directly, part file included;
+    /// one in the way moves nothing, and nothing is left behind.
+    @Test func stoppedTorrentFilesMoveDirectly() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let top = source.appendingPathComponent("set")
+        try FileManager.default.createDirectory(at: top.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        try Data(count: 1000).write(to: top.appendingPathComponent("a.bin"))
+        try Data(count: 1000).write(to: top.appendingPathComponent("sub/b.bin"))
+        let metadata = try TorrentInfo.create(path: top.path)
+        let info = try TorrentInfo.parse(metadata)
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: top, to: outputDir.appendingPathComponent("set"))
+        try FileManager.default.removeItem(at: outputDir.appendingPathComponent("set/sub/b.bin"))
+        try Data(count: 10).write(to: outputDir.appendingPathComponent("." + info.infoHash + ".parts"))
+        let target = root.appendingPathComponent("elsewhere")
+
+        try FileManager.default.createDirectory(at: target.appendingPathComponent("set"), withIntermediateDirectories: true)
+        try Data("mine".utf8).write(to: target.appendingPathComponent("set/a.bin"))
+        #expect(throws: TorrentError.self) {
+            try TorrentEngine.moveFiles(of: metadata, from: self.outputDir.path, to: target.path)
+        }
+        #expect(FileManager.default.fileExists(atPath: outputDir.appendingPathComponent("set/a.bin").path))
+        try FileManager.default.removeItem(at: target)
+
+        try TorrentEngine.moveFiles(of: metadata, from: outputDir.path, to: target.path)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: outputDir.path).isEmpty)
+        let moved = try FileManager.default.subpathsOfDirectory(atPath: target.path).sorted()
+        #expect(moved == ["." + info.infoHash + ".parts", "set", "set/a.bin"])
+    }
+
+    /// The row's folder and finished path follow a move; a path outside the
+    /// old folder stays.
+    @Test func aRowFollowsItsFilesToANewFolder() throws {
+        let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
+        let request = StartDownloadRequest(url: "magnet:?xt=urn:btih:0", title: "", formatSelector: "", outputDir: "/a/b", outputFormat: "")
+        let id = try repo.insertQueued(request: request, kind: .torrent, engine: "libtorrent")
+        try repo.setOutputPath(id: id, outputPath: "/a/b/set")
+        try repo.relocate(id: id, outputDir: "/c")
+        #expect(try repo.request(id: id)?.outputDir == "/c")
+        #expect(try repo.outputPath(id: id) == "/c/set")
+        #expect(try repo.list().first?.outputDir == "/c")
+
+        try repo.setOutputPath(id: id, outputPath: "/other/set")
+        try repo.relocate(id: id, outputDir: "/d")
+        #expect(try repo.outputPath(id: id) == "/other/set")
+        try repo.updateRequest(id: id) { $0.sequential = true }
+        #expect(try repo.request(id: id)?.sequential == true)
+    }
+
+    @Test func aFileCanPlayOnceItsEndsAreIn() {
+        func file(_ first: Int, _ last: Int, done: Int64 = 0, priority: UInt8 = 4) -> TorrentFile {
+            TorrentFile(path: "f", size: 100, done: done, priority: priority, isPad: false, firstPiece: first, lastPiece: last)
+        }
+        let pieces = [true, true, false, false, false, false, false, false, false, false, false, true]
+        // Pieces 0 to 11: the first 2 (a tenth, rounded up) and the last.
+        #expect(TorrentEngine.canPreview(file(0, 11), pieces: pieces))
+        #expect(!TorrentEngine.canPreview(file(1, 11), pieces: pieces), "its second piece is missing")
+        #expect(!TorrentEngine.canPreview(file(0, 10), pieces: pieces), "its last piece is missing")
+        #expect(!TorrentEngine.canPreview(file(2, 11), pieces: pieces), "its first piece is missing")
+        #expect(!TorrentEngine.canPreview(file(0, 11, priority: 0), pieces: pieces), "skipped")
+        #expect(TorrentEngine.canPreview(file(5, 6, done: 100), pieces: pieces), "complete")
+        #expect(!TorrentEngine.canPreview(file(1, 20), pieces: pieces))
+    }
+
+    // MARK: - Sources and networks
+
+    /// With no peer at all, a web server that has the file serves it.
+    @Test func aWebSeedServesTheFileWithoutPeers() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let data = Self.bytes(1 << 20)
+        let file = source.appendingPathComponent("mirror.bin")
+        try data.write(to: file)
+        let server = try TestHTTPServer(body: data)
+        defer { server.stop() }
+        let metadata = try TorrentInfo.create(path: file.path, webSeed: server.url.absoluteString)
+
+        let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
+        let magnet = try #require(TorrentInfo.magnetLink(for: metadata))
+        let request = StartDownloadRequest(url: magnet, title: "", formatSelector: "", outputDir: outputDir.path, outputFormat: "")
+        let id = try repo.insertQueued(request: request, kind: .torrent, engine: "libtorrent")
+        let info = try TorrentInfo.parse(metadata)
+        try repo.saveTorrentMetadata(id: id, metadata, infoHash: info.infoHash, name: info.name)
+        let engine = TorrentEngine(store: repo, settings: Self.loopback(ratio: 0), timing: Self.timing)
+        let log = EventLog(engine.events)
+
+        try await engine.start(DownloadJob(id: id, request: request, workDir: root))
+        try await until("completed", timeout: .seconds(30)) { await log.first(where: Self.ended) != nil }
+        #expect(await log.first(where: Self.ended) == .completed(id: id, outputPath: outputDir.appendingPathComponent("mirror.bin").path))
+        #expect(try Data(contentsOf: outputDir.appendingPathComponent("mirror.bin")) == data)
+        #expect(server.requests.contains { $0.path.hasSuffix("/file") })
+    }
+
+    /// Bound to a network interface that isn't there, nothing connects: no
+    /// traffic falls back to another network.
+    @Test func boundToAMissingInterfaceNothingConnects() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let swarm = try await swarm(name: "nowhere.bin", single: 256 << 10)
+        var settings = Self.loopback()
+        settings.interfaceName = "fetchly9"
+        let harness = try harness(swarm, storeMetadata: false, settings: settings, magnetSuffix: "&x.pe=127.0.0.1:\(swarm.port)")
+
+        try await harness.engine.start(harness.job)
+        for _ in 0..<30 {
+            await harness.engine.connectPeer(id: harness.id, host: "127.0.0.1", port: swarm.port)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        let status = try #require(await harness.engine.status(id: harness.id))
+        #expect(status.peers == 0)
+        #expect(!status.hasMetadata)
+        #expect(await harness.log.first(where: Self.ended) == nil)
+        await harness.engine.cancel(id: harness.id, deleteData: true)
+    }
+
     // MARK: - Metadata
 
     /// A magnet link's metadata comes from its peer, and nothing else is
@@ -360,11 +629,26 @@ struct TorrentEngineTests {
         let second = manager()
         await second.restore()
         try await until("seeding again") { await second.torrentStatus(downloadId: id)?.state == .seeding }
+        #expect(await second.torrentDetails(downloadId: id)?.status?.state == .seeding)
         await second.stopSeeding(downloadId: id)
         try await until("seeding stopped") { await second.torrentStatus(downloadId: id) == nil }
+
+        // Out of the session: its files from the metadata, all of them in.
+        let details = try #require(await second.torrentDetails(downloadId: id))
+        #expect(details.status == nil && details.peers.isEmpty && details.pieces.isEmpty)
+        #expect(details.files.filter { !$0.isPad }.map(\.path).sorted() == ["relaunch/one.bin", "relaunch/two.bin"])
+        #expect(details.files.allSatisfy { $0.isPad || $0.done == $0.size })
+        await #expect(throws: TorrentError.self, "a finished torrent keeps what it has") {
+            try await second.setTorrentFilePriorities(downloadId: id, details.files.map { _ in 4 })
+        }
+        let elsewhere = root.appendingPathComponent("elsewhere")
+        try await second.moveTorrent(downloadId: id, to: elsewhere.path)
+        #expect(try repo.list().first?.outputPath == elsewhere.appendingPathComponent("relaunch").path)
+        try expectSameFiles(swarm, in: elsewhere)
+
         await second.discardData(downloadId: id)
         #expect(try repo.torrentState(id: id) == nil)
-        try expectSameFiles(swarm)
+        try expectSameFiles(swarm, in: elsewhere)
     }
 
     // MARK: - Pieces
@@ -433,6 +717,7 @@ struct TorrentEngineTests {
         }
         let offer = try TorrentOffer(metadata: metadata)
         #expect(offer.magnet == magnet && offer.info == info)
+        #expect(try TorrentInfo.parse(TorrentInfo.create(path: file.path, isPrivate: true)).isPrivate)
     }
 }
 
