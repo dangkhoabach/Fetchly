@@ -46,9 +46,11 @@ fi
 source ./scripts/sidecar-pins.sh
 # Builds ffmpeg and ffprobe again when the pins or the build script changed, else nothing.
 ./scripts/build-ffmpeg.sh
+# lipo checks one architecture per -verify_arch: given two, it reads the second as a file.
+has_both_chips() { lipo "$1" -verify_arch arm64 && lipo "$1" -verify_arch x86_64; }
 echo "==> Checking bundled ffmpeg and ffprobe"
 for tool in ffmpeg ffprobe; do
-  lipo -verify_arch "vendor/binaries/$tool" arm64 x86_64 &&
+  has_both_chips "vendor/binaries/$tool" &&
     [ "$("vendor/binaries/$tool" -version | head -1 | awk '{print $3}')" = "$FFMPEG_VERSION" ] &&
     ! "vendor/binaries/$tool" -hide_banner -buildconf | grep -qE -- '--enable-(gpl|nonfree)' || {
     echo "Error: vendor/binaries/$tool is not an LGPL $tool $FFMPEG_VERSION for both chips." >&2
@@ -57,7 +59,7 @@ for tool in ffmpeg ffprobe; do
   }
 done
 echo "==> Checking bundled Deno"
-lipo -verify_arch vendor/binaries/deno arm64 x86_64 &&
+has_both_chips vendor/binaries/deno &&
   [ "$(vendor/binaries/deno --version | head -1 | awk '{print $2}')" = "$DENO_VERSION" ] || {
   echo "Error: vendor/binaries/deno is not Deno $DENO_VERSION for both chips." >&2
   echo "Re-run scripts/fetch-sidecars.sh to replace it with a verified copy." >&2
