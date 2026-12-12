@@ -135,14 +135,7 @@ struct TransferRow: View {
         return .fraction(percent / 100)
     }
 
-    private var percent: Double {
-        guard let progress else { return 0 }
-        let cleaned = progress.percent
-            .trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: "%", with: "")
-            .replacingOccurrences(of: ",", with: ".")
-        return Double(cleaned) ?? 0
-    }
+    private var percent: Double { progress?.percentValue ?? 0 }
 
     /// In the same units as the speed beside it.
     private static func bytes(_ count: Int64) -> String {
@@ -307,6 +300,17 @@ struct TransferRow: View {
         } else {
             Button(t("transfers.deleteMenu"), role: .destructive, action: askDelete)
         }
+    }
+}
+
+extension DownloadProgress {
+    /// The percent the engine wrote as text, as a number; 0 when it can't be read.
+    var percentValue: Double {
+        let cleaned = percent
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "%", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(cleaned) ?? 0
     }
 }
 

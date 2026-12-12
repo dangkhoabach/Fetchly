@@ -171,7 +171,7 @@ private struct TorrentUploadLine: View {
     }
 }
 
-/// One download in progress, waiting for a slot or paused; opens the list.
+/// One download in progress, waiting for a slot or paused; opens the list on its row.
 private struct DownloadRow: View {
     let download: Download
     @State private var isHovered = false
@@ -180,13 +180,20 @@ private struct DownloadRow: View {
         Button {
             StatusBarController.shared.closePanel()
             AppNavigationState.shared.selectedSection = .transfers(.all)
+            AppNavigationState.shared.pendingTransferSelection = download.id
             WindowPresenter.showMainWindow()
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: symbol)
                     .foregroundStyle(download.status == .downloading ? Color.accentColor : .secondary)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: download.title.isEmpty ? download.url : download.title).lineLimit(1)
+                    // The list's bar, as far as the engine's percent tells.
+                    if download.status == .downloading, let id = download.id,
+                       let progress = DownloadEventCenter.shared.progressById[id] {
+                        SegmentBar(fill: .fraction(progress.percentValue / 100))
+                            .accessibilityHidden(true)
+                    }
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)

@@ -2,9 +2,10 @@
 
 ![Pasting a link, then picking one of its formats to download](docs/screenshots/new-download.webp)
 
-A native macOS front end for [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste a link, pick a
-format, and let a queue fetch the video, audio or playlist into a library you can search. It can
-also watch a channel or playlist and fetch new uploads as they appear.
+A native macOS download manager: files over HTTP and FTP on several connections at once,
+torrents, and video, audio or playlists through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+Every download sits in one list that the sidebar filters by state and by kind. It can also watch
+a channel, a playlist or a torrent feed and fetch new items as they appear.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/fetch-dark.webp"><img src="docs/screenshots/fetch-light.webp" alt="New Download: the formats of a video"></picture>
 
@@ -12,14 +13,19 @@ also watch a channel or playlist and fetch new uploads as they appear.
 
 - **Formats**: every format yt-dlp reports, with resolution, frame rate, codec and size, or
   audio only. A video-only format gets the best audio track merged in.
-- **Queue**: several downloads at once (the limit is a setting), with progress, speed and time
-  left, pause, resume and cancel. The queue is kept across restarts: waiting downloads start by
-  themselves when the app opens again, and a paused or interrupted one continues from what it
-  had already fetched. Optional rate limit and subtitles.
-- **Batch and playlists**: paste links one per line, or a playlist link that expands into its
-  videos for review, before everything goes to the queue.
-- **Library**: completed downloads with Play and Reveal in Finder, failed ones with Retry, and
-  every link you have fetched, searchable and ready to fetch again.
+- **One list**: downloads in progress, waiting, seeding, finished and failed, filtered from the
+  sidebar by state (Downloading, Waiting, Seeding, Finished, Failed) or by kind (video, audio,
+  documents, archives, disk images, apps), with a search field. Each row has a bar of what is
+  already downloaded: one band per connection for a file, the pieces for a torrent. Several
+  downloads run at once (the limit is a setting), with pause, resume, Open, Reveal in Finder and
+  Retry. The list is kept across restarts: waiting downloads start by themselves when the app
+  opens again, and a paused or interrupted one continues from what it had already fetched. A bar
+  under the list shows the speed down and up, the free space and a switch to Download
+  Slowly. Optional rate limit and subtitles.
+- **Add sheet**: ＋ or ⌘N opens a sheet with three tabs: one link (the formats of a video, the
+  files of a torrent), several links one per line or a playlist that expands into its videos
+  for review, and Grab a Site. Links dropped on the window or sent from other apps open it too.
+- **Recent links**: every link you have fetched, searchable and ready to fetch again.
 - **Watch**: a channel or playlist is checked on a schedule and new uploads are downloaded
   automatically. An RSS or Atom feed that lists torrents works the same way: torrents that
   appear in it after you add it download by themselves, filtered by words their titles must or
@@ -40,7 +46,7 @@ also watch a channel or playlist and fetch new uploads as they appear.
 - **FTP and FTPS**: `ftp://` and `ftps://` links download like any file, with pause and resume,
   the speed limits and the same sign-in as web servers (a user name and password in the link,
   else the server's anonymous sign-in, else Fetchly asks).
-- **Grab a site**: Grab a Site, in New Download's toolbar, reads a page and, as deep as you
+- **Grab a site**: Grab a Site, a tab of the Add sheet, reads a page and, as deep as you
   choose, the pages it links to (on the same site unless you say otherwise), then lists the images, documents, audio, video and archives they
   link to. It follows the site's `robots.txt`, waits a moment between pages and reads at most
   200 pages. The files you pick go in a folder named after the site, then the folders of their
@@ -48,12 +54,12 @@ also watch a channel or playlist and fetch new uploads as they appear.
 - yt-dlp updates itself in the background, independently of the app's own releases. The
   update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
 - Spotlight finds finished downloads by their title, the site they came from or the file's
-  name, and opens them in the Library. Settings › Output turns this off and takes them out of
+  name, and shows them in the download list. Settings › Output turns this off and takes them out of
   Spotlight.
-- Notifications, a menu bar panel with the downloads in progress and those waiting, light and
-  dark appearance, English and Vietnamese.
+- Notifications, a menu bar panel with the downloads in progress, each with its bar, and those
+  waiting, light and dark appearance, English and Vietnamese.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.webp"><img src="docs/screenshots/queue-light.webp" alt="The download queue"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/queue-dark.webp"><img src="docs/screenshots/queue-light.webp" alt="The download list"></picture>
 
 ## Use it responsibly
 
