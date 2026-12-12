@@ -42,8 +42,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private func updateIcon() {
         let downloading = withObservationTracking {
             MenuBarStatsViewModel.shared.activeDownloadCount > 0
-        } onChange: {
-            Task { @MainActor [weak self] in self?.updateIcon() }
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.updateIcon() }
         }
         let image = NSImage(systemSymbolName: downloading ? "arrow.down.circle.fill" : "arrow.down.circle",
                             accessibilityDescription: "Fetchly")
