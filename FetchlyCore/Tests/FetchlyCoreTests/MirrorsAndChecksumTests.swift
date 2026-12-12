@@ -155,8 +155,12 @@ struct MirrorsAndChecksumTests {
             return
         }
         #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == body)
-        let ranges = mirror.requests.compactMap { $0.headers["range"] }.filter { $0 != "bytes=0-0" }
-        #expect(ranges.allSatisfy { Int($0.dropFirst(6).split(separator: "-").first ?? "") ?? 0 >= 400_000 })
+        // The mirror goes on from the bytes the engine holds, not from zero. That is at most the 400 KB
+        // the failing server sent: a cut connection can lose what was still on the way.
+        let starts = mirror.requests.compactMap { $0.headers["range"] }.filter { $0 != "bytes=0-0" }
+            .map { Int($0.dropFirst(6).split(separator: "-").first ?? "") ?? 0 }
+        #expect(!starts.isEmpty)
+        #expect(starts.allSatisfy { $0 > 0 && $0 <= 400_000 })
         #expect(mirror.requests.allSatisfy { $0.headers["if-range"] == nil })
         #expect(try log(h).contains { $0.kind == .mirrorSwitched && $0.detail?.hasPrefix("127.0.0.1") == true })
         let request = try #require(try h.repo.request(id: h.id))
