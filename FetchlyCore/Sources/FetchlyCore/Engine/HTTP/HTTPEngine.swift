@@ -2,6 +2,7 @@ import Foundation
 
 /// Downloads files straight from their URL with several connections, and
 /// continues them after a pause, a quit or a crash from what is on disk.
+/// FTP and FTPS links take one connection each.
 public actor HTTPEngine: DownloadEngine {
     public nonisolated let kind = DownloadKind.http
     public nonisolated let events: AsyncStream<EngineEvent>
@@ -19,7 +20,7 @@ public actor HTTPEngine: DownloadEngine {
         let part: Int
     }
 
-    private var transfers: [Key: HTTPTransfer] = [:]
+    private var transfers: [Key: any FileTransfer] = [:]
     private var hostRules: [HostRule] = []
     private var pathWatcher: NetworkPathWatcher?
 
@@ -152,14 +153,21 @@ public actor HTTPEngine: DownloadEngine {
             }
         }
         let box = TransferBox()
-        let transfer = try HTTPTransfer(
-            id: id, target: target, settings: settings, store: store, hosts: hosts, limiter: limiter,
-            onProgress: onProgress,
-            onFinish: { [weak self] outcome in
-                onFinish(outcome)
-                Task { await self?.forget(key, box.transfer) }
-            }
-        )
+        let finish: @Sendable (HTTPTransfer.Outcome) -> Void = { [weak self] outcome in
+            onFinish(outcome)
+            Task { await self?.forget(key, box.transfer) }
+        }
+        let transfer: any FileTransfer = if FTPClient.handles(target.url) {
+            try FTPTransfer(
+                id: id, target: target, settings: settings, store: store, limiter: limiter,
+                onProgress: onProgress, onFinish: finish
+            )
+        } else {
+            try HTTPTransfer(
+                id: id, target: target, settings: settings, store: store, hosts: hosts, limiter: limiter,
+                onProgress: onProgress, onFinish: finish
+            )
+        }
         box.transfer = transfer
         transfers[key] = transfer
         transfer.start()
@@ -226,12 +234,26 @@ public actor HTTPEngine: DownloadEngine {
 
     /// Only if it is still the transfer that finished: the same part may
     /// already have been started again.
-    private func forget(_ key: Key, _ transfer: HTTPTransfer?) {
+    private func forget(_ key: Key, _ transfer: (any FileTransfer)?) {
         if let transfer, transfers[key] === transfer { transfers[key] = nil }
     }
 }
 
 /// Lets a transfer's finish callback name the transfer it belongs to.
 private final class TransferBox: @unchecked Sendable {
-    weak var transfer: HTTPTransfer?
+    weak var transfer: (any FileTransfer)?
 }
+
+/// One file the engine downloads: over HTTP, or from an FTP server.
+protocol FileTransfer: AnyObject, Sendable {
+    func start()
+    func pause()
+    func cancel()
+    func snapshot() -> TransferSnapshot
+    /// Opens the connections again, for a network that changed.
+    func reconnect()
+    func limitChanged()
+    func checkpointNow()
+}
+
+extension HTTPTransfer: FileTransfer {}

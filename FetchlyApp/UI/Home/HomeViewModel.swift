@@ -105,8 +105,8 @@ final class HomeViewModel {
     ///
     /// Deliberately conservative: it never fetches on its own (that stays an
     /// explicit press), never overwrites something already typed, and only
-    /// acts on a full http(s) link, so ordinary copied text doesn't land in
-    /// the field.
+    /// acts on a full http(s) or ftp(s) link, so ordinary copied text
+    /// doesn't land in the field.
     func suggestClipboardURL() {
         guard AppSettings.clipboardSuggestions() else { return }
         guard url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
@@ -115,7 +115,7 @@ final class HomeViewModel {
         let candidate = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard candidate != lastClipboardSuggestion,
               let components = URLComponents(string: candidate),
-              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let scheme = components.scheme?.lowercased(), ["http", "https", "ftp", "ftps"].contains(scheme),
               let host = components.host, !host.isEmpty
         else { return }
 

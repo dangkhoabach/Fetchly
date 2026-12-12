@@ -30,6 +30,9 @@ also watch a channel or playlist and fetch new uploads as they appear.
   hour by default. Torrents can be held to one network interface, such as a VPN's, and wait
   when it is down. Fetchly opens magnet links and .torrent files only after you choose it as
   their app in Settings.
+- **FTP and FTPS**: `ftp://` and `ftps://` links download like any file, with pause and resume,
+  the speed limits and the same sign-in as web servers (a user name and password in the link,
+  else the server's anonymous sign-in, else Fetchly asks).
 - yt-dlp updates itself in the background, independently of the app's own releases. The
   update installs yt-dlp's folder build, which starts in about 0.2 seconds instead of about 5.
 - Notifications, a menu bar panel with the downloads in progress and those waiting, light and
@@ -78,6 +81,9 @@ and updates, and moves itself from `MediaCatch.app` to `Fetchly.app` the first t
   (`FetchlyTorrentService`, package target `FetchlyTorrent`), so a crash or a hostile peer ends the
   service, not the app: torrents that were downloading stop with an error and continue from their
   saved state when tried again.
+- FTP and FTPS go through the libcurl that comes with macOS, behind a small C wrapper
+  (`CCurlShim`). FTPS uses TLS 1.2: many servers want the data connection to resume the TLS
+  session of the control connection, which the system's TLS library does not do over TLS 1.3.
 - yt-dlp and ffmpeg are bundled in `Contents/Resources/bin`. See
   [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for their licenses: yt-dlp is public domain
   (Unlicense), the bundled ffmpeg build is GPL v3 and the notice carries the offer of its

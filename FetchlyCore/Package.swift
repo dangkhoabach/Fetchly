@@ -19,9 +19,11 @@ let package = Package(
         // What the app and its torrent service share: the torrent types and
         // the requests between them. Small, so the service stays small.
         .target(name: "FetchlyTorrentProtocol"),
+        // FTP and FTPS through the libcurl macOS ships.
+        .target(name: "CCurlShim", linkerSettings: [.linkedLibrary("curl")]),
         .target(
             name: "FetchlyCore",
-            dependencies: [.product(name: "GRDB", package: "GRDB.swift"), "FetchlyTorrentProtocol"]
+            dependencies: [.product(name: "GRDB", package: "GRDB.swift"), "FetchlyTorrentProtocol", "CCurlShim"]
         ),
         .target(name: "FetchlyTorrent", dependencies: ["FetchlyTorrentProtocol", "CLibtorrentShim"]),
         .testTarget(name: "FetchlyCoreTests", dependencies: ["FetchlyCore", "FetchlyTorrent"]),

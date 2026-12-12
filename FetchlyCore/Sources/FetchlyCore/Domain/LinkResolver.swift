@@ -12,7 +12,7 @@ public struct FileLinkInfo: Sendable, Equatable {
 }
 
 public enum LinkKind: Sendable, Equatable {
-    /// A file served as it is: the HTTP engine downloads it.
+    /// A file served as it is, over HTTP or FTP: the HTTP engine downloads it.
     case file(FileLinkInfo)
     /// A page for yt-dlp to read.
     case media
@@ -44,7 +44,10 @@ public enum LinkResolver {
     public static func kindWithoutAsking(_ url: String) -> LinkKind? {
         let lowered = url.lowercased()
         if lowered.hasPrefix("magnet:") { return .torrent }
-        if let path = URLComponents(string: url)?.path.lowercased(), path.hasSuffix(".torrent") { return .torrent }
+        // A .torrent file on an FTP server is fetched as a file.
+        if let path = URLComponents(string: url)?.path.lowercased(), path.hasSuffix(".torrent"), !FTPClient.handles(url) {
+            return .torrent
+        }
         if platform(of: url) != nil { return .media }
         return nil
     }
@@ -57,6 +60,9 @@ public enum LinkResolver {
         hostRules: [HostRule] = [], timeout: Duration = .seconds(10)
     ) async -> LinkKind {
         if let kind = kindWithoutAsking(url) { return kind }
+        if FTPClient.handles(url) {
+            return .file(await FTPClient.linkInfo(url, timeout: Int(timeout.components.seconds)))
+        }
         guard let parsed = URL(string: url), ["http", "https"].contains(parsed.scheme?.lowercased() ?? "") else {
             return .media
         }

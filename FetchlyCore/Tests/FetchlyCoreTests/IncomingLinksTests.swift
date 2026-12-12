@@ -3,7 +3,7 @@ import Testing
 @testable import FetchlyCore
 
 /// Links handed to the app by other apps: they must come out as plain
-/// http(s) or magnet links or not at all.
+/// http(s), ftp(s) or magnet links or not at all.
 struct IncomingLinksTests {
     private func addRequest(_ link: String) -> IncomingLinks.AddRequest? {
         URL(string: link).flatMap(IncomingLinks.addRequest(from:))
@@ -31,9 +31,9 @@ struct IncomingLinksTests {
         let text = """
             Part 1: https://example.com/a.zip, part 2 (http://example.com/b.zip).
             Again https://example.com/a.zip and a name like Fetchly.app or example.com.
-            Not these: ftp://example.com/c mailto:someone@example.com
+            From a server: ftp://example.com/c. Not this: mailto:someone@example.com
             """
-        #expect(IncomingLinks.links(in: text) == ["https://example.com/a.zip", "http://example.com/b.zip"])
+        #expect(IncomingLinks.links(in: text) == ["https://example.com/a.zip", "http://example.com/b.zip", "ftp://example.com/c"])
         #expect(IncomingLinks.links(in: "nothing here").isEmpty)
     }
 

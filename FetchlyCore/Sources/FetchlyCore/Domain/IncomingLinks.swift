@@ -11,7 +11,7 @@ public enum IncomingLinks {
     }
 
     /// The download a `fetchly://` link asks for; nil for any other link, and
-    /// for a target that isn't http(s) or a magnet link, so another app can't
+    /// for a target that isn't http(s), ftp(s) or a magnet link, so another app can't
     /// hand over a `file:` path or a script.
     public static func addRequest(from url: URL) -> AddRequest? {
         guard url.scheme?.lowercased() == "fetchly", url.host?.lowercased() == "add",
@@ -21,7 +21,7 @@ public enum IncomingLinks {
         return AddRequest(url: target, referrer: items.first { $0.name == "referrer" }?.value.flatMap(webLink))
     }
 
-    /// The http(s) and magnet links written out in a piece of text, in
+    /// The http(s), ftp(s) and magnet links written out in a piece of text, in
     /// order, each once. A bare "example.com" doesn't count: in ordinary prose
     /// that is more often a name than a link.
     public static func links(in text: String) -> [String] {
@@ -57,7 +57,7 @@ public enum IncomingLinks {
         return String(data: data, encoding: .utf8).map(links(in:)) ?? []
     }
 
-    /// A link to download: http(s) with a host, or a magnet link.
+    /// A link to download: http(s) or ftp(s) with a host, or a magnet link.
     public static func downloadLink(_ text: String) -> String? {
         webLink(text) ?? magnetLink(text)
     }
@@ -72,11 +72,11 @@ public enum IncomingLinks {
         return trimmed
     }
 
-    /// The link itself when it is http(s) with a host.
+    /// The link itself when it is http(s) or ftp(s) with a host.
     static func webLink(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let components = URLComponents(string: trimmed),
-              ["http", "https"].contains(components.scheme?.lowercased() ?? ""),
+              ["http", "https", "ftp", "ftps"].contains(components.scheme?.lowercased() ?? ""),
               !(components.host ?? "").isEmpty
         else { return nil }
         return trimmed

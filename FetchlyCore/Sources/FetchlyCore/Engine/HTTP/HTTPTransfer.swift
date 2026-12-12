@@ -857,39 +857,17 @@ final class HTTPTransfer: @unchecked Sendable {
         }
         guard let done else { return }
         done.file.close()
-        let partURL = done.file.url
-        let size = (try? FileManager.default.attributesOfItem(atPath: partURL.path)[.size] as? Int64) ?? -1
-        if let total = done.total, size != total {
-            onFinish(.failed(message: HTTPTransferError.incomplete(expected: total, got: size).localizedDescription, status: nil))
-            return
-        }
-        if let checksum = target.checksum.flatMap(Checksum.init) {
-            let got = (try? Checksum.hash(of: partURL, algorithm: checksum.algorithm)) ?? ""
-            if got != checksum.expected {
-                // Continuing these bytes would give the same file: Retry
-                // downloads it again from the start.
+        let destination: URL
+        let size: Int64
+        switch Self.place(done.file.url, expected: done.total, target: target, source: url) {
+        case .placed(let placed, let placedSize):
+            (destination, size) = (placed, placedSize)
+        case .failed(let message, let discard):
+            if discard {
                 discardData()
                 if target.ownsRow { limiter.forget(id) }
-                onFinish(.failed(message: HTTPTransferError.checksumMismatch(
-                    algorithm: checksum.algorithm.rawValue.uppercased(), expected: checksum.expected, got: got
-                ).localizedDescription, status: nil))
-                return
             }
-        }
-        let destination: URL
-        do {
-            switch target.destination {
-            case .folder(let folder, _):
-                destination = OutputPlacement.uniqueDestination(filename: PartFile.finalName(of: partURL), outputDir: folder)
-                try FileManager.default.moveItem(at: partURL, to: destination)
-                FinishedFile.markDownloaded(destination, from: url, referrer: target.referrer.flatMap(URL.init(string:)))
-            case .exact(let file):
-                destination = file
-                try? FileManager.default.removeItem(at: file)
-                try FileManager.default.moveItem(at: partURL, to: file)
-            }
-        } catch {
-            onFinish(.failed(message: "Couldn't rename the finished file: \(error.localizedDescription)", status: nil))
+            onFinish(.failed(message: message, status: nil))
             return
         }
         try? store.clearHTTPState(id: id, part: target.part)
@@ -899,6 +877,47 @@ final class HTTPTransfer: @unchecked Sendable {
         }
         onProgress(Progress(written: size, total: size, bytesPerSecond: 0))
         onFinish(.completed(path: destination.path))
+    }
+
+    enum Placement: Equatable {
+        case placed(URL, size: Int64)
+        /// `discard`: the bytes are wrong, so Retry starts over.
+        case failed(String, discard: Bool)
+    }
+
+    /// Checks a finished part file's size and checksum, then moves it to
+    /// its place, marked as downloaded from `source` when the user asked
+    /// for it.
+    static func place(_ partURL: URL, expected total: Int64?, target: Target, source: URL) -> Placement {
+        let size = (try? FileManager.default.attributesOfItem(atPath: partURL.path)[.size] as? Int64) ?? -1
+        if let total, size != total {
+            return .failed(HTTPTransferError.incomplete(expected: total, got: size).localizedDescription, discard: false)
+        }
+        if let checksum = target.checksum.flatMap(Checksum.init) {
+            let got = (try? Checksum.hash(of: partURL, algorithm: checksum.algorithm)) ?? ""
+            if got != checksum.expected {
+                // Continuing these bytes would give the same file: Retry
+                // downloads it again from the start.
+                return .failed(HTTPTransferError.checksumMismatch(
+                    algorithm: checksum.algorithm.rawValue.uppercased(), expected: checksum.expected, got: got
+                ).localizedDescription, discard: true)
+            }
+        }
+        do {
+            switch target.destination {
+            case .folder(let folder, _):
+                let destination = OutputPlacement.uniqueDestination(filename: PartFile.finalName(of: partURL), outputDir: folder)
+                try FileManager.default.moveItem(at: partURL, to: destination)
+                FinishedFile.markDownloaded(destination, from: source, referrer: target.referrer.flatMap(URL.init(string:)))
+                return .placed(destination, size: size)
+            case .exact(let file):
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: partURL, to: file)
+                return .placed(file, size: size)
+            }
+        } catch {
+            return .failed("Couldn't rename the finished file: \(error.localizedDescription)", discard: false)
+        }
     }
 
     /// The HTTP status behind an error, when there is one.
