@@ -17,6 +17,9 @@ final class TransfersViewModel {
     /// Torrents downloading or seeding, with peers and upload speed.
     private(set) var torrents: [Int64: TorrentStatus] = [:]
     private(set) var seedingIds: Set<Int64> = []
+    /// The pieces each downloading torrent has, for its bar; read once a
+    /// second, as the map changes slowly and is the largest answer.
+    private(set) var pieces: [Int64: [Bool]] = [:]
     /// Matches the title, the link or the file's name.
     var search = ""
     var errorMessage: String?
@@ -73,7 +76,17 @@ final class TransfersViewModel {
 
     /// Runs while the list is on screen.
     func followSnapshots() async {
+        var tick = 0
         while !Task.isCancelled {
+            if tick % 4 == 0 {
+                var freshPieces: [Int64: [Bool]] = [:]
+                for download in DownloadListStore.shared.transferring where download.kind == .torrent {
+                    guard let id = download.id else { continue }
+                    freshPieces[id] = await AppServices.downloadManager.torrentPieces(downloadId: id)
+                }
+                if freshPieces != pieces { pieces = freshPieces }
+            }
+            tick += 1
             var fresh: [Int64: TransferSnapshot] = [:]
             var freshTorrents = await AppServices.downloadManager.seedingTorrents()
             let freshSeeding = Set(freshTorrents.keys)

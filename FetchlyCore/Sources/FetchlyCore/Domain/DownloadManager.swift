@@ -262,6 +262,11 @@ public actor DownloadManager {
         await torrentEngine.status(id: downloadId)
     }
 
+    /// The pieces a torrent in the session has; none outside it.
+    public func torrentPieces(downloadId: Int64) async -> [Bool] {
+        await torrentEngine.pieces(id: downloadId)
+    }
+
     /// The finished torrents sharing now.
     public func seedingTorrents() async -> [Int64: TorrentStatus] {
         await torrentEngine.seeding()

@@ -30,6 +30,8 @@ struct TransfersView: View {
                 Divider()
             }
             list
+            // Only while the list is in front: it reads every second.
+            if isShown { TransferStatusBar() }
         }
         // What ⌘. acts on, only while the list is on screen: every section
         // stays mounted.

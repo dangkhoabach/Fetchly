@@ -638,8 +638,11 @@ struct TorrentEngineTests {
         await second.restore()
         try await until("seeding again") { await second.torrentStatus(downloadId: id)?.state == .seeding }
         #expect(await second.torrentDetails(downloadId: id)?.status?.state == .seeding)
+        let pieces = await second.torrentPieces(downloadId: id)
+        #expect(!pieces.isEmpty && pieces.allSatisfy { $0 }, "a seeding torrent has every piece")
         await second.stopSeeding(downloadId: id)
         try await until("seeding stopped") { await second.torrentStatus(downloadId: id) == nil }
+        #expect(await second.torrentPieces(downloadId: id).isEmpty, "none outside the session")
 
         // Out of the session: its files from the metadata, all of them in.
         let details = try #require(await second.torrentDetails(downloadId: id))

@@ -196,6 +196,13 @@ public actor TorrentEngine: DownloadEngine {
         return torrents.keys.compactMap { session.status(id: $0)?.uploadRate }.reduce(0, +)
     }
 
+    /// The pieces a torrent in the session has, without the rest of its
+    /// details: what the list's bars ask for many times a second.
+    public func pieces(id: Int64) -> [Bool] {
+        guard torrents[id] != nil, let session else { return [] }
+        return session.pieces(id: id)
+    }
+
     /// Everything known of a torrent in the session, seeding ones included.
     public func details(id: Int64) -> TorrentDetails? {
         guard torrents[id] != nil, let session, let status = session.status(id: id) else { return nil }

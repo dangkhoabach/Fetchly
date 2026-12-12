@@ -61,7 +61,7 @@ struct TransferRow: View {
             // The download continues from its data on Resume.
             caption(t("queue.paused"))
         case .finishing:
-            ProgressView().progressViewStyle(.linear)
+            SegmentBar(fill: .unknown)
             caption(t("queue.finishing"))
         case .downloading:
             progressBar
@@ -94,20 +94,45 @@ struct TransferRow: View {
     }
 
     private var progressBar: some View {
-        Group {
-            if let written = snapshot?.downloadedBytes, let total = snapshot?.totalBytes, total > 0 {
-                ProgressView(value: Double(min(written, total)), total: Double(total))
-            } else if snapshot?.downloadedBytes != nil {
-                // Bytes without a size: the server didn't say how big.
-                ProgressView().progressViewStyle(.linear)
-            } else {
-                ProgressView(value: percent, total: 100)
+        SegmentBar(fill: barFill)
+            // VoiceOver reads the bar as a progress bar, with the row's name
+            // and everything the line under it shows.
+            .accessibilityRepresentation {
+                Group {
+                    if let fraction = barFraction {
+                        ProgressView(value: fraction)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .accessibilityLabel(title)
+                .accessibilityValue(spokenProgress)
             }
+    }
+
+    /// How much is in, from 0 to 1; nil while the size is not known.
+    private var barFraction: Double? {
+        if let snapshot, let total = snapshot.totalBytes, total > 0 {
+            return min(1, Double(snapshot.downloadedBytes ?? 0) / Double(total))
         }
-        // VoiceOver reads the bar as the row's name and everything the line
-        // under it shows.
-        .accessibilityLabel(title)
-        .accessibilityValue(spokenProgress)
+        return snapshot?.downloadedBytes != nil ? nil : percent / 100
+    }
+
+    /// What the bar can show of this download, the most detailed first.
+    private var barFill: SegmentBar.Fill {
+        if let pieces = viewModel.pieces[id], !pieces.isEmpty {
+            return .pieces(pieces)
+        }
+        if let snapshot, let total = snapshot.totalBytes, total > 0 {
+            return snapshot.segments.isEmpty
+                ? .fraction(Double(snapshot.downloadedBytes ?? 0) / Double(total))
+                : .segments(snapshot.segments, total: total)
+        }
+        if snapshot?.downloadedBytes != nil {
+            // Bytes without a size: the server didn't say how big.
+            return .unknown
+        }
+        return .fraction(percent / 100)
     }
 
     private var percent: Double {
