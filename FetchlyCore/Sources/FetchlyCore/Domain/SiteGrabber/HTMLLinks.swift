@@ -85,7 +85,7 @@ enum HTMLLinks {
     }
 
     /// The entities that appear in links: `&amp;` above all.
-    private static func decodeEntities(_ text: String) -> String {
+    static func decodeEntities(_ text: String) -> String {
         guard text.contains("&") else { return text }
         return text.replacingOccurrences(of: "&amp;", with: "&")
             .replacingOccurrences(of: "&#38;", with: "&")

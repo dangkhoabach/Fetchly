@@ -97,6 +97,8 @@ final class HTTPTransfer: @unchecked Sendable {
         /// throttling: a signed media link that expired needs a new link,
         /// not patience.
         var forbiddenIsFinal = false
+        /// Mega's API; another address in tests.
+        var megaAPI = MegaLink.api
     }
 
     enum ReceiveResult: Equatable {
@@ -116,10 +118,15 @@ final class HTTPTransfer: @unchecked Sendable {
 
     let id: Int64
     private let target: Target
+    /// The link as the user gave it.
     private let url: URL
     /// A user name and password that were written in the link.
     private let signIn: HTTPAuthentication.SignIn?
-    private let host: String
+    /// What is requested: the link itself, or the file behind a file
+    /// host's share page. Set before the first connection opens.
+    private var requestURL: URL
+    private var host: String
+    private var shared: ShareLink.Source?
     private let settings: Settings
     private let store: any HTTPStateStore
     private let hosts: HostPolicy
@@ -167,6 +174,7 @@ final class HTTPTransfer: @unchecked Sendable {
         self.id = id
         self.target = target
         (self.url, self.signIn) = HTTPAuthentication.split(link)
+        self.requestURL = url
         self.host = host
         self.settings = settings
         self.store = store
@@ -182,6 +190,15 @@ final class HTTPTransfer: @unchecked Sendable {
     func start() {
         Task {
             do {
+                // A share page's file is found again at every start: the
+                // address a host gave for it earlier may have stopped working.
+                if let source = try await ShareLink.source(of: target.url, userAgent: settings.userAgent, megaAPI: settings.megaAPI) {
+                    lock.withLock {
+                        shared = source
+                        requestURL = source.url
+                        host = source.url.host?.lowercased() ?? host
+                    }
+                }
                 if let saved = try? store.loadHTTPState(id: id, part: target.part),
                    FileManager.default.fileExists(atPath: saved.partPath) {
                     try resume(from: saved)
@@ -261,8 +278,11 @@ final class HTTPTransfer: @unchecked Sendable {
 
     private func startFresh() async throws {
         let probe = try await HTTPProbe.probe(
-            url, headers: target.headers, userAgent: settings.userAgent, signIn: signIn, credentials: settings.credentials
+            requestURL, headers: target.headers, userAgent: settings.userAgent, signIn: signIn, credentials: settings.credentials
         )
+        // A host that stopped sharing the file, or limits how often it is
+        // downloaded, answers with a page about it where the file was.
+        if shared != nil, case .media = LinkResolver.decide(probe, url: target.url) { throw ShareLinkError.pageInsteadOfFile }
         if let old = try? store.partPaths(id: id)[target.part], old.hasSuffix("." + PartFile.fileExtension) {
             try? FileManager.default.removeItem(atPath: old)
         }
@@ -273,7 +293,7 @@ final class HTTPTransfer: @unchecked Sendable {
         let partURL: URL
         switch target.destination {
         case .folder(let folder, let fileName):
-            let name = fileName.map(FilenameResolver.sanitize).flatMap { $0.isEmpty ? nil : $0 }
+            let name = (fileName ?? shared?.fileName).map(FilenameResolver.sanitize).flatMap { $0.isEmpty ? nil : $0 }
                 ?? FilenameResolver.resolve(
                     contentDisposition: probe.contentDisposition, finalURL: probe.finalURL, contentType: probe.contentType
                 )
@@ -283,7 +303,9 @@ final class HTTPTransfer: @unchecked Sendable {
             partURL = file.appendingPathExtension(PartFile.fileExtension)
         }
         try? store.setPartPath(id: id, part: target.part, path: partURL.path)
-        if target.checksum == nil, target.ownsRow {
+        // A share page has no hash file beside it, and a hash of encrypted
+        // bytes says nothing about the file.
+        if target.checksum == nil, target.ownsRow, shared == nil {
             await findChecksum(probe: probe, fileName: PartFile.finalName(of: partURL))
         }
         let ranged = probe.acceptsRanges && (probe.total ?? 0) > 0
@@ -422,7 +444,7 @@ final class HTTPTransfer: @unchecked Sendable {
 
     private func beginRequest(on connection: SegmentConnection) {
         let segment = segments[connection.segmentIndex]
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: requestURL)
         HTTPRequestHeaders.apply(target.headers, userAgent: settings.userAgent, to: &request)
         if ranged {
             var end = segment.end
@@ -532,7 +554,7 @@ final class HTTPTransfer: @unchecked Sendable {
             guard room > 0 else { return nil }
             let chunk = Int64(data.count) <= room ? data : data.prefix(Int(room))
             do {
-                try file.write(chunk, at: segment.next)
+                try file.write(shared?.cipher?.apply(chunk, at: segment.next) ?? chunk, at: segment.next)
             } catch {
                 connection.failure = .fatal(Self.message(for: error), status: nil)
                 return nil

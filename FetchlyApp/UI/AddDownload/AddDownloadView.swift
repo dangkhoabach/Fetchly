@@ -440,7 +440,10 @@ struct AddDownloadView: View {
                 }
                 if !link.otherFiles.isEmpty {
                     Label(
-                        t("home.fileMetalinkMore", ["count": "\(link.otherFiles.count)"]),
+                        t(
+                            link.folder == nil ? "home.fileMetalinkMore" : "home.fileFolderMore",
+                            ["count": "\(link.otherFiles.count)", "folder": String(link.folder?.split(separator: "/").first ?? "")]
+                        ),
                         systemImage: "doc.on.doc"
                     )
                     .font(.caption)

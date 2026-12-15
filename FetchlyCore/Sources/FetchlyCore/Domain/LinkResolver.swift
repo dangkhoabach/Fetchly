@@ -13,8 +13,12 @@ public struct FileLinkInfo: Sendable, Equatable {
     public var mirrors: [String] = []
     /// A hash a Metalink lists for the file, as "sha256:<hex>".
     public var checksum: String?
-    /// The other files of a Metalink that lists several.
+    /// The other files of a Metalink that lists several, or of a shared
+    /// folder.
     public var otherFiles: [FileLinkInfo] = []
+    /// For a file of a shared folder: its folder below the download folder,
+    /// from the shared folder's own name down.
+    public var folder: String?
 }
 
 public enum LinkKind: Sendable, Equatable {
@@ -23,11 +27,14 @@ public enum LinkKind: Sendable, Equatable {
     /// A page for yt-dlp to read.
     case media
     case torrent
+    /// A file host's share link that can't be downloaded, with the reason.
+    case unavailable(String)
 }
 
 /// Decides how a pasted link is downloaded. Known video sites go to yt-dlp
 /// at once; anything else is asked for its first byte, and a reply that is
-/// not a web page, or is sent as an attachment, is a file.
+/// not a web page, or is sent as an attachment, is a file. A file host's
+/// share page is asked for the file behind its download button.
 public enum LinkResolver {
     /// Sites yt-dlp reads, with the label Home shows for them.
     static let mediaPlatforms: [(suffixes: [String], label: String)] = [
@@ -73,7 +80,21 @@ public enum LinkResolver {
             return .media
         }
         let split = HTTPAuthentication.split(parsed)
-        let requestURL = split.url
+        let shared: ShareLink.Source?
+        do {
+            if let entries = try await ShareLink.folder(of: url, userAgent: userAgent) {
+                guard let files = sharedFolder(entries) else { throw ShareLinkError.emptyFolder }
+                return .file(files)
+            }
+            shared = try await ShareLink.source(of: url, userAgent: userAgent)
+        } catch {
+            return .unavailable(error.localizedDescription)
+        }
+        if let shared, let name = shared.fileName {
+            return .file(FileLinkInfo(url: url, fileName: name, size: shared.size, contentType: nil, canResume: true))
+        }
+        // The download keeps the share link and finds the file again when it starts.
+        let requestURL = shared?.url ?? split.url
         let headers = parsed.host.flatMap { HostRule.matching($0, in: hostRules)?.headers } ?? [:]
         if Metalink.isMetalink(path: parsed.path, contentType: nil),
            let files = await metalink(requestURL, headers: headers, userAgent: userAgent) {
@@ -99,6 +120,17 @@ public enum LinkResolver {
             return .file(files)
         }
         return decide(probe, url: url)
+    }
+
+    /// A shared folder's first file, with the others in `otherFiles`; nil
+    /// when it has none. Each keeps its own share link.
+    static func sharedFolder(_ entries: [ShareLink.Entry]) -> FileLinkInfo? {
+        let links = entries.map {
+            FileLinkInfo(url: $0.url, fileName: $0.fileName, size: $0.size, contentType: nil, canResume: true, folder: $0.folder)
+        }
+        guard var first = links.first else { return nil }
+        first.otherFiles = Array(links.dropFirst())
+        return first
     }
 
     /// A Metalink's first file, with its mirrors and hash, and the others in

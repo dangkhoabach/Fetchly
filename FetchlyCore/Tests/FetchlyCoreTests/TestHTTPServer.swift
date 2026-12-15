@@ -43,6 +43,7 @@ final class TestHTTPServer: @unchecked Sendable {
         /// Sent with every reply of the file, such as `Repr-Digest`.
         var extraHeaders: [String: String] = [:]
         /// Other paths answering 200 with this text, such as "/file.sha256".
+        /// A path without a query also answers requests that have one.
         var texts: [String: String] = [:]
     }
 
@@ -153,10 +154,11 @@ final class TestHTTPServer: @unchecked Sendable {
         }
 
         let isProbe = headers["range"] == "bytes=0-0"
-        let (behavior, index, rangedIndex, tooMany): (Behavior, Int, Int, Bool) = lock.withLock {
+        let (behavior, index, rangedIndex, tooMany, text): (Behavior, Int, Int, Bool, String?) = lock.withLock {
             recorded.append(Recorded(path: path, headers: headers))
             // Text files aside, so the file's replies keep their numbers.
-            let isText = behavior.texts[path] != nil
+            let text = behavior.texts[path] ?? behavior.texts[String(path.prefix { $0 != "?" })]
+            let isText = text != nil
             let index = isText ? -1 : replies
             if !isText { replies += 1 }
             let rangedIndex = isProbe || isText ? -1 : rangedReplies
@@ -164,7 +166,7 @@ final class TestHTTPServer: @unchecked Sendable {
             active += 1
             peak = max(peak, active)
             let tooMany = behavior.maxConcurrent.map { active > $0 } ?? false
-            return (behavior, index, rangedIndex, tooMany)
+            return (behavior, index, rangedIndex, tooMany, text)
         }
 
         if let auth = behavior.basicAuth {
@@ -179,7 +181,7 @@ final class TestHTTPServer: @unchecked Sendable {
             send(status: "403 Forbidden", headers: ["Content-Length": "0"], body: Data(), on: connection)
             return
         }
-        if let text = behavior.texts[path] {
+        if let text {
             let data = Data(text.utf8)
             send(status: "200 OK", headers: ["Content-Type": "text/plain", "Content-Length": "\(data.count)"], body: data, on: connection)
             return

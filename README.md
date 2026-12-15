@@ -46,6 +46,12 @@ a channel, a playlist or a torrent feed and fetch new items as they appear.
 - **FTP and FTPS**: `ftp://` and `ftps://` links download like any file, with pause and resume,
   the speed limits and the same sign-in as web servers (a user name and password in the link,
   else the server's anonymous sign-in, else Fetchly asks).
+- **Google Drive and Mega**: a share link downloads the file behind its page, on several
+  connections and with pause and resume: a Drive file (large ones without the "can't scan for
+  viruses" question), a Google Doc, Sheet or Slides file as its Office file, and a Mega file,
+  decrypted as it arrives with the key in its link. A link to a shared folder adds every file
+  in it, in the folder's own layout. The file or folder must be shared with everyone who has
+  the link; Mega's own limit on free downloads still applies.
 - **Grab a site**: Grab a Site, a tab of the Add sheet, reads a page and, as deep as you
   choose, the pages it links to (on the same site unless you say otherwise), then lists the images, documents, audio, video and archives they
   link to. It follows the site's `robots.txt`, waits a moment between pages and reads at most

@@ -617,4 +617,78 @@ struct HTTPEngineTests {
         server.update { $0.bytesPerSecond = nil }
         #expect(completedPath(await outcome(of: h)) != nil)
     }
+
+    /// A Mega link with the server standing in for Mega: its API at "/cs",
+    /// the encrypted file at "/file", sent without validators as Mega does.
+    private func megaHarness(
+        _ fixture: MegaFixture, bytesPerSecond: Int? = nil
+    ) throws -> (server: TestHTTPServer, settings: HTTPTransfer.Settings) {
+        let server = try TestHTTPServer(
+            body: fixture.encrypted, behavior: .init(etag: nil, lastModified: nil, bytesPerSecond: bytesPerSecond)
+        )
+        server.update { $0.texts["/cs"] = fixture.fileReply(address: server.url) }
+        var settings = Self.settings()
+        settings.megaAPI = URL(string: "http://127.0.0.1:\(server.port)/cs")!
+        return (server, settings)
+    }
+
+    @Test func aMegaFileIsDecryptedAsItArrives() async throws {
+        let fixture = MegaFixture(plain: TestHTTPServer.content(size: 3 << 20), name: "holiday.mp4")
+        let (server, settings) = try megaHarness(fixture)
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let h = try harness(url: fixture.link, settings: settings)
+
+        try await h.engine.start(h.job)
+        let path = try #require(completedPath(await outcome(of: h)))
+
+        #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(fixture.plain))
+        #expect(URL(fileURLWithPath: path).lastPathComponent == "holiday.mp4", "named by Mega, not by the address")
+        #expect(leftovers().isEmpty)
+        #expect(server.maxConcurrentSeen > 1, "more than one connection at a time")
+    }
+
+    @Test func aPausedMegaFileAsksForItsAddressAgain() async throws {
+        let fixture = MegaFixture(plain: TestHTTPServer.content(size: 4 << 20), name: "holiday.mp4")
+        let (server, settings) = try megaHarness(fixture, bytesPerSecond: 400 << 10)
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let first = try harness(url: fixture.link, settings: settings)
+
+        try await first.engine.start(first.job)
+        try await Task.sleep(for: .milliseconds(700))
+        await first.engine.pause(id: first.id)
+        #expect(await outcome(of: first) == .paused(id: first.id))
+        let saved = try #require(try first.repo.loadHTTPState(id: first.id, part: 0))
+        #expect(SegmentPlanner.written(saved.segments) > 0)
+
+        server.update { $0.bytesPerSecond = nil }
+        let second = try harness(url: fixture.link, settings: settings, repo: first.repo, id: first.id)
+        try await second.engine.start(second.job)
+        let path = try #require(completedPath(await outcome(of: second)))
+
+        #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(fixture.plain))
+        #expect(server.requests.filter { $0.path.hasPrefix("/cs") }.count == 2, "once for each start")
+    }
+
+    @Test func aPageWhereTheSharedFileWasIsNotSavedAsTheFile() async throws {
+        let fixture = MegaFixture(plain: Data("<html>Too many downloads</html>".utf8), name: "holiday.mp4")
+        let (server, settings) = try megaHarness(fixture)
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        server.update { $0.contentType = "text/html; charset=utf-8" }
+        let h = try harness(url: fixture.link, settings: settings)
+
+        try await h.engine.start(h.job)
+        #expect(await outcome(of: h) == .failed(id: h.id, message: ShareLinkError.pageInsteadOfFile.localizedDescription))
+        #expect(leftovers().isEmpty)
+    }
+
+    @Test func aMegaFileThatIsGoneFailsWithTheReason() async throws {
+        let fixture = MegaFixture(plain: Data(), name: "a")
+        let (server, settings) = try megaHarness(fixture)
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        server.update { $0.texts["/cs"] = "[-9]" }
+        let h = try harness(url: fixture.link, settings: settings)
+
+        try await h.engine.start(h.job)
+        #expect(await outcome(of: h) == .failed(id: h.id, message: "Mega no longer has this file or folder."))
+    }
 }

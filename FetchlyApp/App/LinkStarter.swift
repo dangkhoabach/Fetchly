@@ -22,6 +22,7 @@ enum LinkStarter {
         ) {
         case .file(let link): return .file(link)
         case .torrent: return .torrent
+        case .unavailable(let reason): return .failed(reason)
         case .media: break
         }
         do {
@@ -43,15 +44,24 @@ enum LinkStarter {
     }
 
     /// The file, with its mirrors and hash from a Metalink; `outputDir`
-    /// nil puts it in its category's folder.
+    /// nil puts it in its category's folder. A file of a shared folder goes
+    /// into the folder's own layout below that.
     @MainActor
     static func fileRequest(_ link: FileLinkInfo, outputDir: String? = nil) -> StartDownloadRequest {
         StartDownloadRequest(
             url: link.url, title: link.fileName, formatSelector: "",
-            outputDir: outputDir ?? Self.outputDir(fileName: link.fileName, url: link.url, contentType: link.contentType),
+            outputDir: folder(
+                of: link, in: outputDir ?? Self.outputDir(fileName: link.fileName, url: link.url, contentType: link.contentType)
+            ),
             outputFormat: "", fileName: link.fileName, checksum: link.checksum,
             mirrors: link.mirrors.isEmpty ? nil : link.mirrors
         )
+    }
+
+    /// Where the file goes below `base`: for a file of a shared folder, the
+    /// folder it is in there.
+    static func folder(of link: FileLinkInfo, in base: String) -> String {
+        link.folder.map { (base as NSString).appendingPathComponent($0) } ?? base
     }
 
     /// A torrent's link loaded into what it holds: a magnet link's metadata

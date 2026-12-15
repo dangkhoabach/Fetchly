@@ -8687,6 +8687,23 @@
         }
       }
     },
+    "home.fileFolderMore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other files in this shared folder: {count}. All are saved in “{folder}” inside the folder above, laid out as they are shared."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File khác trong thư mục chia sẻ này: {count}. Tất cả được lưu trong “{folder}” bên trong thư mục ở trên, theo đúng cấu trúc đã chia sẻ."
+          }
+        }
+      }
+    },
     "siteGrab.help": {
       "extractionState": "manual",
       "localizations": {

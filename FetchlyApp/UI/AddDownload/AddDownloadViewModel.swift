@@ -195,6 +195,10 @@ final class AddDownloadViewModel {
             guard !Task.isCancelled else { return }
             showFileCard(link)
             return
+        case .unavailable(let reason):
+            guard !Task.isCancelled else { return }
+            errorMessage = reason
+            return
         case .media:
             guard !Task.isCancelled else { return }
         }
@@ -306,15 +310,17 @@ final class AddDownloadViewModel {
             return
         }
         errorMessage = nil
+        let folder = fileOutputDir.isEmpty ? AppSettings.ensureOutputDir() : fileOutputDir
         let request = StartDownloadRequest(
             url: link.url, title: name.isEmpty ? link.fileName : name, formatSelector: "",
-            outputDir: fileOutputDir.isEmpty ? AppSettings.ensureOutputDir() : fileOutputDir, outputFormat: "",
+            outputDir: LinkStarter.folder(of: link, in: folder), outputFormat: "",
             fileName: name.isEmpty ? nil : name, referrer: referrer, checksum: checksumText.isEmpty ? nil : checksumText,
             mirrors: link.mirrors.isEmpty ? nil : link.mirrors
         )
-        // The other files of a Metalink go to the same folder.
+        // The other files of a Metalink go to the same folder, those of a
+        // shared folder into its layout below it.
         for other in link.otherFiles {
-            _ = try? await downloadManager.start(LinkStarter.fileRequest(other, outputDir: request.outputDir), kind: .http)
+            _ = try? await downloadManager.start(LinkStarter.fileRequest(other, outputDir: folder), kind: .http)
         }
         await startChecked(request, kind: .http)
     }
