@@ -32,6 +32,9 @@ final class TestHTTPServer: @unchecked Sendable {
         /// The first N range requests other than the probe get the whole
         /// file as 200, with the same validators, as some CDNs do now and then.
         var ignoreRangeFirst = 0
+        /// Every request other than the probe gets this page as 200, like a
+        /// host that lets the first look through and then refuses the data.
+        var pageForData: String?
         /// `/redirect` answers 302 to `/file`.
         var redirect = true
         /// Requests without this Basic `Authorization` get 401.
@@ -196,6 +199,11 @@ final class TestHTTPServer: @unchecked Sendable {
         }
         if let failRanged = behavior.failRanged, rangedIndex >= 0, rangedIndex < failRanged.count {
             send(status: "\(failRanged.status) Error", headers: ["Content-Length": "0", "Retry-After": "\(behavior.retryAfterSeconds)"], body: Data(), on: connection)
+            return
+        }
+        if let page = behavior.pageForData, rangedIndex >= 0 {
+            let data = Data(page.utf8)
+            send(status: "200 OK", headers: ["Content-Type": "text/html; charset=utf-8", "Content-Length": "\(data.count)"], body: data, on: connection)
             return
         }
         if tooMany {

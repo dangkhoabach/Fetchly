@@ -492,6 +492,12 @@ final class HTTPTransfer: @unchecked Sendable {
             }
             let status = http.statusCode
             let retryAfter = HTTPHeaderParsing.retryAfter(http.value(forHTTPHeaderField: "Retry-After"))
+            // A host that limits how often a shared file is downloaded can
+            // let the first look through and answer the data with its page.
+            if shared != nil, (200..<300).contains(status), Self.isPage(http) {
+                connection.failure = .fatal(ShareLinkError.pageInsteadOfFile.localizedDescription, status: nil)
+                return false
+            }
             if ranged {
                 if status == 206 {
                     let range = ContentRange(http.value(forHTTPHeaderField: "Content-Range"))
@@ -538,6 +544,13 @@ final class HTTPTransfer: @unchecked Sendable {
             }
             return false
         }
+    }
+
+    /// A web page, and not a file that happens to be one: a host sends its
+    /// files as attachments.
+    private static func isPage(_ response: HTTPURLResponse) -> Bool {
+        guard let type = response.mimeType?.lowercased(), type == "text/html" || type == "application/xhtml+xml" else { return false }
+        return response.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().contains("attachment") != true
     }
 
     /// Writes what fits in the connection's current range, never past it:

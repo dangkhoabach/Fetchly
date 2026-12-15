@@ -681,6 +681,18 @@ struct HTTPEngineTests {
         #expect(leftovers().isEmpty)
     }
 
+    @Test func aPageInTheMiddleOfASharedFileFailsWithTheReason() async throws {
+        let fixture = MegaFixture(plain: TestHTTPServer.content(size: 1 << 20), name: "holiday.mp4")
+        let (server, settings) = try megaHarness(fixture)
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        server.update { $0.pageForData = "<html>Too many downloads</html>" }
+        let h = try harness(url: fixture.link, settings: settings)
+
+        try await h.engine.start(h.job)
+        #expect(await outcome(of: h) == .failed(id: h.id, message: ShareLinkError.pageInsteadOfFile.localizedDescription))
+        #expect(server.requests.filter { $0.headers["range"] == "bytes=0-0" }.count == 1, "not started over")
+    }
+
     @Test func aMegaFileThatIsGoneFailsWithTheReason() async throws {
         let fixture = MegaFixture(plain: Data(), name: "a")
         let (server, settings) = try megaHarness(fixture)
