@@ -84,7 +84,8 @@ enum ShareLinkError: Error, LocalizedError, Equatable {
 
 /// Google Drive and the Docs editors.
 enum GoogleDrive {
-    private static let hosts = ["drive.google.com", "docs.google.com"]
+    private static let hosts = ["drive.google.com", "docs.google.com", downloadHost]
+    private static let downloadHost = "drive.usercontent.google.com"
     /// What each Docs editor exports to.
     private static let officeFormats = ["document": "docx", "spreadsheets": "xlsx", "presentation": "pptx"]
 
@@ -95,6 +96,16 @@ enum GoogleDrive {
     static func directURL(of url: URL) -> URL? {
         guard let host = url.host?.lowercased(), hosts.contains(host) else { return nil }
         let parts = url.pathComponents
+        // The address of the question page itself, as the browser shows it
+        // for a large file: the same address with the answer. One that
+        // carries an answer already is the file.
+        if host == downloadHost {
+            guard parts == ["/", "download"], query("id", of: url) != nil, query("confirm", of: url) == nil,
+                  var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            else { return nil }
+            components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "confirm", value: "t")]
+            return components.url
+        }
         if let format = officeFormat(of: url), let id = id(in: parts) {
             return URL(string: "https://docs.google.com/\(parts[1])/d/\(id)/export?format=\(format)")
         }

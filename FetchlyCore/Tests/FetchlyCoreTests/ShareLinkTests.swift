@@ -84,6 +84,16 @@ struct ShareLinkTests {
         #expect(direct("https://drive.google.com/file/d/1aB-c_D2/view?resourcekey=0-Xy_Z") == address + "&resourcekey=0-Xy_Z")
     }
 
+    /// What the browser's address bar holds on the "can't scan for viruses" page.
+    @Test func theQuestionPageOfALargeDriveFileBecomesTheFile() {
+        let page = "https://drive.usercontent.google.com/download?id=1aB-c_D2&export=download&authuser=0"
+        #expect(direct(page) == page + "&confirm=t")
+        #expect(direct("https://drive.usercontent.google.com/download?id=1aB-c_D2") == "https://drive.usercontent.google.com/download?id=1aB-c_D2&confirm=t")
+        // Already answered: the file itself, fetched as it is.
+        #expect(direct(page + "&confirm=t&uuid=0f1e") == nil)
+        #expect(direct("https://drive.usercontent.google.com/download") == nil)
+    }
+
     @Test func aDocsFileExportsToItsOfficeFormat() {
         #expect(direct("https://docs.google.com/document/d/1aB-c_D2/edit?usp=sharing") == "https://docs.google.com/document/d/1aB-c_D2/export?format=docx")
         #expect(direct("https://docs.google.com/spreadsheets/d/1aB-c_D2/edit#gid=0") == "https://docs.google.com/spreadsheets/d/1aB-c_D2/export?format=xlsx")

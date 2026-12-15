@@ -67,6 +67,9 @@ struct ShareLinkLiveTests {
     @Test func aLargeDriveFileSkipsTheVirusScanQuestion() async throws {
         let info = try await file("https://drive.google.com/uc?id=1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ")
         #expect(info.fileName == "fcn8s_from_caffe.npz" && info.size == 498_881_336 && info.canResume)
+        // The address of the question page, as copied from the browser.
+        let page = try await file("https://drive.usercontent.google.com/download?id=1l_5RK28JRL19wpT22B-DY9We3TVXnnQQ")
+        #expect(page.fileName == "fcn8s_from_caffe.npz" && page.size == 498_881_336 && page.canResume)
     }
 
     @Test func aGoogleDocDownloadsAsAWordFile() async throws {
