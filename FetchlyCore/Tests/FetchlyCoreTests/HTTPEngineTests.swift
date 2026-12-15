@@ -113,6 +113,19 @@ struct HTTPEngineTests {
         #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(server.body))
     }
 
+    @Test func aNameSentAsPlainUTF8IsReadAsUTF8() async throws {
+        let server = try TestHTTPServer(
+            body: TestHTTPServer.content(size: 300_000),
+            behavior: .init(contentDisposition: "attachment; filename=\"Tiếng Việt.zip\"")
+        )
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let h = try harness(url: server.url)
+
+        try await h.engine.start(h.job)
+        let path = try #require(completedPath(await outcome(of: h)))
+        #expect(URL(fileURLWithPath: path).lastPathComponent == "Tiếng Việt.zip")
+    }
+
     @Test func aDownloadThatStartsWhileTheHostIsBusyStillGetsAConnection() async throws {
         let slow = try TestHTTPServer(body: TestHTTPServer.content(size: 4 << 20), behavior: .init(bytesPerSecond: 256 << 10))
         let plain = try TestHTTPServer(body: TestHTTPServer.content(size: 300_000), behavior: .init(supportsRanges: false))

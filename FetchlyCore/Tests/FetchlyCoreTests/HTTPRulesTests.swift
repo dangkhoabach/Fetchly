@@ -38,6 +38,10 @@ struct HeaderParsingTests {
         ("attachment; filename*=iso-8859-1''caf%E9.txt", "café.txt"),
         ("inline; filename=\"semi;colon.txt\"", "semi;colon.txt"),
         ("attachment; filename=\"quote\\\"d.txt\"", "quote\"d.txt"),
+        // UTF-8 bytes that arrived read as Latin-1, one character a byte.
+        ("attachment; filename=\"Ti\u{E1}\u{BA}\u{BF}ng Vi\u{E1}\u{BB}\u{87}t.zip\"", "Tiếng Việt.zip"),
+        // Latin-1 that is not UTF-8 stays as it came.
+        ("attachment; filename=\"caf\u{E9}.txt\"", "café.txt"),
     ])
     func dispositionFilenames(header: String, expected: String) {
         #expect(HTTPHeaderParsing.dispositionFilename(header) == expected)

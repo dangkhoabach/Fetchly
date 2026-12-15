@@ -67,12 +67,23 @@ enum HTTPHeaderParsing {
             case "filename*":
                 extended = decodeExtendedValue(value)
             case "filename":
-                plain = unquote(value)
+                plain = rereadAsUTF8(unquote(value))
             default:
                 continue
             }
         }
         return [extended, plain].compactMap { $0 }.first { !$0.isEmpty }
+    }
+
+    /// A header arrives with each byte read as one Latin-1 character, so a
+    /// name sent as plain UTF-8 comes out garbled. This reads those bytes as
+    /// the UTF-8 they are; a name that is not valid UTF-8 is kept as it came.
+    private static func rereadAsUTF8(_ value: String) -> String {
+        guard value.unicodeScalars.contains(where: { $0.value >= 0x80 }),
+              let bytes = value.data(using: .isoLatin1),
+              let name = String(data: bytes, encoding: .utf8)
+        else { return value }
+        return name
     }
 
     /// Splits on semicolons that are outside quotes.
