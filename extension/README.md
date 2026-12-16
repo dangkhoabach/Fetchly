@@ -11,13 +11,15 @@ It needs Fetchly 3.0.3 or later on the same Mac.
   [Chrome Web Store](https://chromewebstore.google.com/detail/dlleneppfgpglhnakgppjhchljnpndie).
 - **Microsoft Edge**: install it from
   [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/ckcdgolpmgmjinbhijdailkaafnaflom).
+- **Firefox** 140 or later: install it from
+  [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/fetchly/).
 
 The store keeps it up to date. Then open Fetchly once, click the extension's icon and choose
 **Allow on All Sites**. If you loaded the zip in that browser before, remove that copy: both
 would take the same downloads.
 
-**By hand**: each GitHub release also has the extension as a zip, for a browser without the
-store or to try a build before the stores have it:
+**By hand**: each GitHub release also has the extension as a zip, for a browser of the Chrome
+family without the store or to try a build before the stores have it:
 
 1. Download [Fetchly-Extension-Chromium.zip](https://github.com/dangkhoabach/Fetchly/releases/latest/download/Fetchly-Extension-Chromium.zip)
    and open it. Move the *Fetchly Extension* folder it gives to a place where it can stay, such
@@ -30,9 +32,6 @@ store or to try a build before the stores have it:
 
 To update it, replace the folder with the one from a newer release and press the reload button
 on the extension's card.
-
-**Firefox**: the Firefox version is waiting for Mozilla to sign it, which Firefox needs before it
-keeps an extension installed.
 
 ## What it does
 
