@@ -7,24 +7,29 @@ torrents, and video, audio or playlists through [yt-dlp](https://github.com/yt-d
 Every download sits in one list that the sidebar filters by state and by kind. It can also watch
 a channel, a playlist or a torrent feed and fetch new items as they appear.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/downloads-dark.webp"><img src="docs/screenshots/downloads-light.webp" alt="The download list: three films downloading, the file in several bands at once, two waiting and one finished"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/downloads-dark.webp"><img src="docs/screenshots/downloads-light.webp" alt="The download list: the total speed on top, then three downloads, each file a grid of blocks that fill as it arrives, and the ones waiting"></picture>
 
 ## What it does
 
-- **Formats**: every format yt-dlp reports, with resolution, frame rate, codec and size, or
-  audio only. A video-only format gets the best audio track merged in.
+- **Quality**: a video offers up to four choices with their size, the largest pictures and the
+  sound alone. Up to 1080p that is H.264 when the site has it, merged with AAC sound. Every format
+  yt-dlp reports, with frame rate, codec and size, is one click away; a video-only format gets an
+  audio track merged in.
 - **One list**: downloads in progress, waiting, seeding, finished and failed, filtered from the
   sidebar by state (Downloading, Waiting, Seeding, Finished, Failed) or by kind (video, audio,
-  documents, archives, disk images, apps), with a search field. Each row has a bar of what is
-  already downloaded: one band per connection for a file, the pieces for a torrent. Several
-  downloads run at once (the limit is a setting), with pause, resume, Open, Reveal in Finder and
-  Retry. The list is kept across restarts: waiting downloads start by themselves when the app
-  opens again, and a paused or interrupted one continues from what it had already fetched. A bar
-  under the list shows the speed down and up, the free space and a switch to Download
-  Slowly. Optional rate limit and subtitles.
-- **Add sheet**: ＋ or ⌘N opens a sheet with three tabs: one link (the formats of a video, the
-  files of a torrent), several links one per line or a playlist that expands into its videos
-  for review, and Grab a Site. Links dropped on the window or sent from other apps open it too.
+  documents, archives, disk images, apps), with a search field. A running download shows its file
+  as a grid of blocks, filled from its connections or the pieces of a torrent, with the blocks data
+  is arriving in lit up. Several downloads run at once (the limit is a setting), with pause,
+  resume, Open, Reveal in Finder and Retry; the ones waiting are put in order by dragging, and
+  finished files are tiles that Return opens and Space previews. The list is kept across restarts:
+  waiting downloads start by themselves when the app opens again, and a paused or interrupted one
+  continues from what it had already fetched. The top of the page shows the speed, the time left, a
+  chart of the last minute and the free space; the toolbar has a switch to Download Slowly.
+  Optional rate limit and subtitles.
+- **Add sheet**: Add Link or ⌘N opens a sheet with three tabs: one link (the quality of a video,
+  the files of a torrent, the folder to save in), several links one per line or a playlist that
+  expands into its videos for review, and Grab a Site. Links dropped on the window or sent from
+  other apps open it too.
 - **Recent links**: every link you have fetched, searchable and ready to fetch again.
 - **Watch**: a channel or playlist is checked on a schedule and new uploads are downloaded
   automatically. An RSS or Atom feed that lists torrents works the same way: torrents that
@@ -70,10 +75,10 @@ a channel, a playlist or a torrent feed and fetch new items as they appear.
 - Spotlight finds finished downloads by their title, the site they came from or the file's
   name, and shows them in the download list. Settings › Output turns this off and takes them out of
   Spotlight.
-- Notifications, a menu bar panel with the downloads in progress, each with its bar, and those
-  waiting, light and dark appearance, English and Vietnamese.
+- Notifications, a menu bar panel with the speed, the downloads in progress, each with its row of
+  blocks, and a place to drop or paste a link, light and dark appearance, English and Vietnamese.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/add-dark.webp"><img src="docs/screenshots/add-light.webp" alt="The Add sheet: a file link and three video links added at once"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/add-dark.webp"><img src="docs/screenshots/add-light.webp" alt="The Add sheet: a video found from its link, with four quality choices and their sizes"></picture>
 
 ## Use it responsibly
 
