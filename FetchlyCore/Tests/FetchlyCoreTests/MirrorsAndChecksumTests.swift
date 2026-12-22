@@ -138,9 +138,13 @@ struct MirrorsAndChecksumTests {
 
     @Test func aMirrorTakesOverWithTheBytesSoFar() async throws {
         let body = TestHTTPServer.content(size: 1 << 20)
-        // The probe, then 400 KB, then nothing but cut replies.
+        // The probe, then 400 KB, then nothing but cut replies. Sent at a pace, so a slow machine has read
+        // most of it when the connection is cut.
         let failing = try TestHTTPServer(
-            body: body, behavior: .init(cutAfter: [1, 400_000] + Array(repeating: 0, count: 30), texts: ["/file.sha256": "none"])
+            body: body,
+            behavior: .init(
+                bytesPerSecond: 2 << 20, cutAfter: [1, 400_000] + Array(repeating: 0, count: 30), texts: ["/file.sha256": "none"]
+            )
         )
         let mirror = try TestHTTPServer(body: body, behavior: .init(etag: "\"other\""))
         defer {
