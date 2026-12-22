@@ -127,7 +127,7 @@ struct DownloadManagerHTTPTests {
         let manager = manager(repo)
 
         let id = try await manager.start(request(server.url), kind: .http)
-        try await Task.sleep(for: .milliseconds(500))
+        await eventually { await manager.snapshot(downloadId: id)?.downloadedBytes ?? 0 > 0 }
         await manager.pause(downloadId: id)
         try await waitFor(repo, id, .paused)
         let part = try #require(try repo.partPaths(id: id)[0])

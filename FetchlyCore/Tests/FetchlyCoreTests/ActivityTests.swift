@@ -45,7 +45,7 @@ struct ActivityTests {
         let manager = manager(repo)
 
         let id = try await manager.start(request(server.url, name: "paused.bin"), kind: .http)
-        try await Task.sleep(for: .milliseconds(500))
+        await eventually { await manager.snapshot(downloadId: id)?.downloadedBytes ?? 0 > 0 }
         await manager.pause(downloadId: id)
         try await waitFor(repo, id, .paused)
 

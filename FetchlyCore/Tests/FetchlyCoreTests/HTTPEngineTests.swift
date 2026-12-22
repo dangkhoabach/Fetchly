@@ -141,7 +141,7 @@ struct HTTPEngineTests {
         let secondId = try first.repo.insertQueued(request: request, kind: .http, engine: "http")
 
         try await first.engine.start(first.job)
-        try await Task.sleep(for: .milliseconds(300))
+        await eventually { await first.engine.snapshot(id: first.id)?.connections == 2 }
         #expect(await first.engine.snapshot(id: first.id)?.connections == 2, "the first download holds both slots")
         try await first.engine.start(DownloadJob(id: secondId, request: request, workDir: outputDir))
 

@@ -72,8 +72,10 @@ struct ProcessRunnerTests {
         }
 
         // Let it produce a couple of lines, then stop it.
-        try await Task.sleep(for: .milliseconds(350))
+        await eventually { await collector.lines.count > 1 }
         #expect(runner.suspend())
+        // A line printed just before that may still be on its way.
+        try await Task.sleep(for: .milliseconds(200))
         let countAtSuspend = await collector.lines.count
         #expect(countAtSuspend > 0)
 
@@ -83,7 +85,7 @@ struct ProcessRunnerTests {
         #expect(countStillSuspended == countAtSuspend, "process kept producing output while suspended")
 
         #expect(runner.resume())
-        try await Task.sleep(for: .milliseconds(400))
+        await eventually { await collector.lines.count > countAtSuspend }
         let countAfterResume = await collector.lines.count
         #expect(countAfterResume > countAtSuspend, "process did not resume after SIGCONT")
 
