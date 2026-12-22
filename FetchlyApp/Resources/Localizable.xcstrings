@@ -181,13 +181,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"No audio\" formats still get the best audio track merged in automatically when downloaded."
+            "value": "\"No audio\" formats still get the best audio track merged in automatically when downloaded; H.264 gets the best AAC one when there is one, as more devices play it."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Các định dạng \"không tiếng\" vẫn sẽ được tự động ghép track âm thanh tốt nhất khi tải về."
+            "value": "Các định dạng \"không tiếng\" vẫn sẽ được tự động ghép track âm thanh tốt nhất khi tải về; riêng H.264 được ghép track AAC tốt nhất nếu có, vì nhiều máy phát được hơn."
           }
         }
       }
@@ -1967,7 +1967,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Số video tải cùng lúc"
+            "value": "Số lượt tải cùng lúc"
           }
         }
       }

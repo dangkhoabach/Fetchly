@@ -38,6 +38,48 @@ struct QualityChoiceTests {
         #expect(video.downloadSize(formatId: "gone") == nil)
     }
 
+    private let opus = """
+        {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus", "tbr": 140, "filesize": 12}
+        """
+    private let h264 = """
+        {"format_id": "299", "ext": "mp4", "height": 1080, "vcodec": "avc1.64", "acodec": "none", "filesize": 200}
+        """
+    private let vp9 = """
+        {"format_id": "315", "ext": "webm", "height": 2160, "vcodec": "vp9", "acodec": "none", "filesize": 900}
+        """
+
+    /// Opus is the better sound, but many televisions can't play it.
+    @Test func h264GetsAACSound() throws {
+        let video = try info([sound, opus, h264, vp9].joined(separator: ","))
+        let choices = video.qualityChoices
+        #expect(choices.map(\.id) == ["315", "299", "251"])
+        #expect(choices.map(\.playsAnywhere) == [false, true, false])
+        #expect(choices.map(\.size) == [912, 210, 12])
+        #expect(video.downloadSize(formatId: "299") == 210)
+        #expect(choices.map { video.formatSelector(for: $0.format) } == [
+            "315+bestaudio/best",
+            "299+bestaudio[acodec^=mp4a]/299+bestaudio[acodec^=aac]/299+bestaudio/best",
+            "251",
+        ])
+    }
+
+    /// The best sound there is, and no promise about where it plays.
+    @Test func withoutAACTheBestSoundIsTaken() throws {
+        let video = try info([opus, h264].joined(separator: ","))
+        #expect(video.qualityChoices.map(\.playsAnywhere) == [false, false])
+        #expect(video.qualityChoices[0].size == 212)
+        #expect(video.formatSelector(for: video.qualityChoices[0].format) == "299+bestaudio/best")
+    }
+
+    @Test func aFilesOwnSoundIsKept() throws {
+        let video = try info(sound + """
+            , {"format_id": "18", "ext": "mp4", "height": 360, "vcodec": "avc1", "acodec": "mp4a.40.2"},
+            {"format_id": "h", "ext": "mp4", "height": 720, "vcodec": "avc1", "acodec": "opus"}
+            """)
+        #expect(video.qualityChoices.map(\.playsAnywhere) == [false, true, false])
+        #expect(video.qualityChoices.map { video.formatSelector(for: $0.format) } == ["h", "18", "140"])
+    }
+
     @Test func aSmootherPictureComesBeforeACompatibleOne() throws {
         let video = try info("""
             {"format_id": "a", "ext": "webm", "height": 1080, "fps": 59.94, "vcodec": "vp9", "acodec": "none"},

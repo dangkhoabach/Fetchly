@@ -453,22 +453,10 @@ final class AddDownloadViewModel {
             return
         }
 
-        // A format with no video track is already a complete standalone
-        // asset on its own — an audio-only track, or (neither video nor
-        // audio) a photo post — no audio to merge in either way.
-        let selector: String
-        if !format.hasVideo {
-            selector = format.formatId
-        } else if format.hasAudio {
-            selector = format.formatId
-        } else {
-            selector = "\(format.formatId)+bestaudio/best"
-        }
-
         let request = StartDownloadRequest(
             url: fetchedUrl,
             title: info.title,
-            formatSelector: selector,
+            formatSelector: info.formatSelector(for: format),
             outputDir: mediaFolder,
             outputFormat: AppSettings.outputFormat(),
             embedMetadata: AppSettings.embedMetadata(),

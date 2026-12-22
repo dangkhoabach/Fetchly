@@ -103,7 +103,7 @@ enum LinkStarter {
             guard let best = info.formats.filter(\.hasVideo).max(by: { ($0.height ?? 0) < ($1.height ?? 0) }) else {
                 throw YtdlpError.processFailed(t("home.noFormatSelected"))
             }
-            selector = best.hasAudio ? best.formatId : "\(best.formatId)+bestaudio/best"
+            selector = info.formatSelector(for: best)
         }
         return StartDownloadRequest(
             url: url, title: info.title, formatSelector: selector,
