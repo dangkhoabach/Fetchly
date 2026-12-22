@@ -6262,13 +6262,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With the Fetchly extension in Chrome, Edge, Brave, Vivaldi, Arc or Firefox, downloads you start in the browser come to Fetchly, and links and pages can be sent from the context menu. The extension is waiting for store review; until then it can be loaded from the extension folder of the source code. Turning this off removes Fetchly from the browsers."
+            "value": "With the Fetchly extension in Chrome, Edge, Brave, Vivaldi, Arc or Firefox, downloads you start in the browser come to Fetchly, and links and pages can be sent from the context menu. The extension is in the Chrome Web Store, also for Brave, Vivaldi and Arc, in Microsoft Edge Add-ons and in Firefox Add-ons. Turning this off removes Fetchly from the browsers."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Khi cài extension Fetchly trong Chrome, Edge, Brave, Vivaldi, Arc hoặc Firefox, file bạn tải trong trình duyệt sẽ do Fetchly tải, và có thể gửi link hay trang qua menu chuột phải. Extension đang chờ các cửa hàng duyệt; trong lúc chờ có thể nạp từ thư mục extension trong mã nguồn. Tắt mục này sẽ gỡ Fetchly khỏi các trình duyệt."
+            "value": "Khi cài extension Fetchly trong Chrome, Edge, Brave, Vivaldi, Arc hoặc Firefox, file bạn tải trong trình duyệt sẽ do Fetchly tải, và có thể gửi link hay trang qua menu chuột phải. Extension có trên Chrome Web Store (dùng cho cả Brave, Vivaldi và Arc), Microsoft Edge Add-ons và Firefox Add-ons. Tắt mục này sẽ gỡ Fetchly khỏi các trình duyệt."
           }
         }
       }
