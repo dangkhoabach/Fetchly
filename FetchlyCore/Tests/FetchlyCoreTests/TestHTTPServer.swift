@@ -160,7 +160,7 @@ final class TestHTTPServer: @unchecked Sendable {
         let (behavior, index, rangedIndex, tooMany, text): (Behavior, Int, Int, Bool, String?) = lock.withLock {
             recorded.append(Recorded(path: path, headers: headers))
             // Text files aside, so the file's replies keep their numbers.
-            let text = behavior.texts[path] ?? behavior.texts[String(path.prefix { $0 != "?" })]
+            let text = self.behavior.texts[path] ?? self.behavior.texts[String(path.prefix { $0 != "?" })]
             let isText = text != nil
             let index = isText ? -1 : replies
             if !isText { replies += 1 }
@@ -168,8 +168,8 @@ final class TestHTTPServer: @unchecked Sendable {
             if !isProbe, !isText { rangedReplies += 1 }
             active += 1
             peak = max(peak, active)
-            let tooMany = behavior.maxConcurrent.map { active > $0 } ?? false
-            return (behavior, index, rangedIndex, tooMany, text)
+            let tooMany = self.behavior.maxConcurrent.map { active > $0 } ?? false
+            return (self.behavior, index, rangedIndex, tooMany, text)
         }
 
         if let auth = behavior.basicAuth {

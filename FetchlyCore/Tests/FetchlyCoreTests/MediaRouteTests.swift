@@ -46,7 +46,7 @@ struct MediaRouteTests {
     }
 
     @Test func mergedFormatsGetTheNamesYtdlpLooksFor() throws {
-        let plan = try #require(plan(Self.merged()))
+        let plan = try #require(self.plan(Self.merged()))
         #expect(plan.formatId == "398+251")
         #expect(plan.parts.map(\.path) == ["/work/Clip. Part 1.f398.mp4", "/work/Clip. Part 1.f251.webm"])
         #expect(plan.parts.map(\.formatId) == ["398", "251"])
@@ -57,14 +57,14 @@ struct MediaRouteTests {
     }
 
     @Test func aSingleFormatIsWrittenUnderTheFinalName() throws {
-        let plan = try #require(plan(Self.single()))
+        let plan = try #require(self.plan(Self.single()))
         #expect(plan.formatId == "18")
         #expect(plan.parts.count == 1)
         #expect(plan.parts[0].path == "/work/Clip.mp4")
     }
 
     @Test func aFormatWithoutAKnownSizeStillQualifies() throws {
-        let plan = try #require(plan(Self.merged([Self.format("1", ext: "mp4", size: nil), Self.format("2", ext: "m4a")])))
+        let plan = try #require(self.plan(Self.merged([Self.format("1", ext: "mp4", size: nil), Self.format("2", ext: "m4a")])))
         #expect(plan.parts[0].expectedSize == nil)
     }
 
