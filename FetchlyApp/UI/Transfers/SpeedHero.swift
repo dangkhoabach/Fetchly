@@ -57,6 +57,7 @@ struct SpeedHero: View {
                         SpeedNumber(bytesPerSecond: figures.speed, size: 40)
                     } else {
                         Text(t("transfers.empty.downloading")).font(.system(size: 20, weight: .bold)).foregroundStyle(Theme.text)
+                            .minimumScaleFactor(0.7)
                     }
                     Spacer(minLength: 0)
                     HStack(spacing: 16) {
