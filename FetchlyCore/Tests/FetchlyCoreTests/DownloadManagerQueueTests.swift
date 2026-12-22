@@ -64,6 +64,32 @@ struct DownloadManagerQueueTests {
         #expect(rows.first?.errorMessage?.isEmpty == false)
     }
 
+    /// yt-dlp tells how fast it is, not how many bytes it wrote, so the total
+    /// left it out and showed 0 B/s under a download that was running.
+    @Test func theTotalSpeedCountsWhatYtdlpDownloads() async throws {
+        let repo = try makeRepo()
+        let manager = DownloadManager(
+            ytdlpURL: try fakeExecutable(script: "echo 'DKB| 40.0%|2.00MB/s|00:30'; sleep 4; echo 'DKB|100.0%|2.00MB/s|00:00'; exec sleep 30"),
+            ffmpegURL: nil, downloadRepo: repo, maxConcurrent: 1
+        )
+        let id = try await manager.start(request("streamed"))
+
+        func reaches(_ speed: Double) async throws -> Bool {
+            let deadline = ContinuousClock.now + .seconds(20)
+            while ContinuousClock.now < deadline {
+                if await manager.totalSpeedHistory().last == speed { return true }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return false
+        }
+        #expect(try await reaches(2_000_000))
+        #expect(await manager.speedHistory(downloadId: id).last == 2_000_000)
+        #expect(try await reaches(0), "the last speed stays behind while yt-dlp merges")
+
+        await manager.shutdown()
+        #expect(try repo.dailyStats(from: DailyStat.key(for: Date())).first?.bytes ?? 0 == 0, "a speed isn't counted as bytes")
+    }
+
     @Test func cancellingAQueuedDownloadNeverStartsIt() async throws {
         let repo = try makeRepo()
         let manager = DownloadManager(

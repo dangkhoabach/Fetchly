@@ -104,7 +104,7 @@ enum BrowserBridge {
             } else if download.status.isActive, let progress = await AppServices.downloadManager.snapshot(downloadId: id)?.progress {
                 item.percent = Double(progress.percent.replacingOccurrences(of: "%", with: "")
                     .replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
-                item.speed = progress.speed.isEmpty ? nil : progress.speed
+                item.speed = progress.bytesPerSecond.map(Figures.speed)
             }
             items.append(item)
         }

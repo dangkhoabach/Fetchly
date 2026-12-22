@@ -655,14 +655,26 @@ public actor DownloadManager {
     /// One second of every running download; false once none runs.
     private func sample() async -> Bool {
         var total: Int64 = 0
+        var totalSpeed = 0.0
         for (id, kind) in running {
-            guard let written = await engine(for: kind).snapshot(id: id)?.downloadedBytes, running[id] != nil else { continue }
-            let delta = max(0, written - (lastWritten[id] ?? written))
-            lastWritten[id] = written
-            total += delta
-            rowSpeeds[id] = Array((rowSpeeds[id, default: []] + [Double(delta)]).suffix(Self.historyLength))
+            guard let snapshot = await engine(for: kind).snapshot(id: id), running[id] != nil else { continue }
+            let speed: Double
+            if let written = snapshot.downloadedBytes {
+                let delta = max(0, written - (lastWritten[id] ?? written))
+                lastWritten[id] = written
+                total += delta
+                speed = Double(delta)
+            } else if let progress = snapshot.progress, !progress.percent.hasPrefix("100") {
+                // yt-dlp tells its speed, not its bytes, and its last line stays
+                // while it merges. `settle` counts the bytes once it is done.
+                speed = progress.bytesPerSecond ?? 0
+            } else {
+                speed = 0
+            }
+            totalSpeed += speed
+            rowSpeeds[id] = Array((rowSpeeds[id, default: []] + [speed]).suffix(Self.historyLength))
         }
-        totalSpeeds = Array((totalSpeeds + [Double(total)]).suffix(Self.historyLength))
+        totalSpeeds = Array((totalSpeeds + [totalSpeed]).suffix(Self.historyLength))
         unsaved.bytes += total
         if total > 0 { unsaved.seconds += 1 }
         unsaved.samples += 1

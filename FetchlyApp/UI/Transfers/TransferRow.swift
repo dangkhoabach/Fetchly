@@ -231,11 +231,16 @@ struct TransferLine: View {
                 .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .layoutPriority(1)
-            Text(verbatim: detail)
-                .font(.system(size: 12.5))
-                .foregroundStyle(download.status == .error ? Theme.bad : Theme.tertiary)
-                .monospacedDigit()
-                .help(detail)
+            if download.status == .queued {
+                // Whole or not at all: next to the inspector there may be room
+                // for one letter of it.
+                ViewThatFits(in: .horizontal) {
+                    detailText
+                    Color.clear.frame(width: 0, height: 0)
+                }
+            } else {
+                detailText
+            }
             Spacer(minLength: 0)
             buttons
         }
@@ -249,6 +254,14 @@ struct TransferLine: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(download.shownTitle + ", " + detail)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var detailText: some View {
+        Text(verbatim: detail)
+            .font(.system(size: 12.5))
+            .foregroundStyle(download.status == .error ? Theme.bad : Theme.tertiary)
+            .monospacedDigit()
+            .help(detail)
     }
 
     private var symbol: String {
