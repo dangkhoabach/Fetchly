@@ -1,6 +1,6 @@
 # Fetchly
 
-![A film's link pasted into the Add sheet, then the file downloading on eight connections, each with its own band](docs/screenshots/add-and-download.webp)
+![A film's link pasted into the Add sheet, then the file downloading on eight connections, its card filling as a grid of blocks](docs/screenshots/add-and-download.webp)
 
 A native macOS download manager: files over HTTP and FTP on several connections at once,
 torrents, and video, audio or playlists through [yt-dlp](https://github.com/yt-dlp/yt-dlp).
