@@ -627,6 +627,9 @@ final class HTTPTransfer: @unchecked Sendable {
             }
             let segment = segments[connection.segmentIndex]
             let windowDone = segment.isDone || segment.next > connection.requestEnd
+            // Its last bytes came in before the request was closed for being
+            // slow or to open again: there is nothing left to ask for.
+            if ranged, windowDone, failure == .stalled || failure == .reconnect { failure = nil }
             if failure == nil { failure = Self.failure(for: error, windowDone: windowDone, ranged: ranged) }
 
             switch failure {

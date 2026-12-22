@@ -574,6 +574,25 @@ struct HTTPEngineTests {
         #expect(after.allSatisfy { $0.headers["range"] != "bytes=0-0" }, "no new probe")
     }
 
+    /// The speed limit holds the request open after its last byte, long
+    /// enough to be told to open again with nothing left to ask for.
+    @Test func reconnectingAfterTheLastByteAsksForNothingMore() async throws {
+        let body = TestHTTPServer.content(size: 64 << 10)
+        let server = try TestHTTPServer(body: body)
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let h = try harness(url: server.url)
+        await h.engine.setSpeedLimit(8 << 10)
+
+        try await h.engine.start(h.job)
+        await eventually(timeout: .seconds(15)) { await h.engine.snapshot(id: h.id)?.downloadedBytes == 64 << 10 }
+        await h.engine.networkChanged()
+        await h.engine.setSpeedLimit(nil)
+
+        let path = try #require(completedPath(await outcome(of: h)))
+        #expect(sha(try Data(contentsOf: URL(fileURLWithPath: path))) == sha(body))
+        #expect(server.requests.compactMap { $0.headers["range"] } == ["bytes=0-0", "bytes=0-65535"])
+    }
+
     @Test func aFileWithoutRangesSaysItCannotContinue() async throws {
         let server = try TestHTTPServer(
             body: TestHTTPServer.content(size: 2 << 20), behavior: .init(supportsRanges: false, bytesPerSecond: 1 << 20)
