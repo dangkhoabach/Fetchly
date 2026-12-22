@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>AppReleaseDate</key>
-	<string>2026-12-15</string>
+	<string>2026-12-22</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -75,9 +75,9 @@
 		</dict>
 	</array>
 	<key>CFBundleShortVersionString</key>
-	<string>3.0.5</string>
+	<string>4.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>3.0.5</string>
+	<string>4.0.0</string>
 	<key>LSUIElement</key>
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
