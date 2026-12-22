@@ -39,11 +39,10 @@ enum AppServices {
     /// client code.
     static var torrentSettings: TorrentSettings {
         let preferences = AppSettings.torrentPreferences()
-        func bytes(_ kilobytes: Int) -> Int64? { kilobytes > 0 ? Int64(kilobytes) * 1024 : nil }
         var settings = TorrentSettings(
             userAgent: "Fetchly/\(version)", peerFingerprint: TorrentSettings.fingerprint(version: version),
             listenPort: preferences.port, interfaceName: preferences.interfaceName,
-            downloadLimit: bytes(preferences.downloadKB), uploadLimit: bytes(preferences.uploadKB),
+            downloadLimit: preferences.downloadLimit, uploadLimit: preferences.uploadLimit,
             connectionsLimit: preferences.maxConnections > 0 ? preferences.maxConnections : nil,
             dht: preferences.dht, localDiscovery: preferences.localDiscovery, portMapping: preferences.portMapping,
             requireEncryption: preferences.requireEncryption,

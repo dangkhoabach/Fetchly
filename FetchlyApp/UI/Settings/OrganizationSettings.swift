@@ -190,14 +190,14 @@ struct ServerRulesSection: View {
             Text(t("settings.section.servers"))
         }
         .sheet(item: $editing) { rule in
-            HostRuleEditor(rule: rule, isNew: rule.host.isEmpty)
+            HostRuleEditor(rule: rule, isNew: rule.host.isEmpty, savedRate: rule.rateLimit)
         }
     }
 
     private func summary(_ rule: HostRule) -> String {
         var parts: [String] = []
         if let connections = rule.maxConnections { parts.append(t("queue.connections", ["count": "\(connections)"])) }
-        if let rate = rule.rateLimit { parts.append("\(rate >> 20) MB/s") }
+        if let rate = rule.rateLimit { parts.append(LimitUnit.megabytesPerSecond.label(rate)) }
         if !rule.headers.isEmpty { parts.append(t("settings.server.headerCount", ["count": "\(rule.headers.count)"])) }
         if store.signedInHosts.contains(rule.host) { parts.append(t("settings.server.signedIn")) }
         return parts.isEmpty ? "—" : parts.joined(separator: " · ")
@@ -207,6 +207,8 @@ struct ServerRulesSection: View {
 private struct HostRuleEditor: View {
     @State var rule: HostRule
     let isNew: Bool
+    /// The limit the rule came with; it stays a choice when it isn't a round one.
+    let savedRate: Int64?
     @State private var headers = ""
     @State private var user = ""
     @State private var password = ""
@@ -230,8 +232,8 @@ private struct HostRuleEditor: View {
                     }
                     Picker(t("settings.rateLimit"), selection: $rule.rateLimit) {
                         Text(t("settings.rateLimit.unlimited")).tag(Int64?.none)
-                        ForEach([1, 2, 5, 10, 20, 50], id: \.self) { megabytes in
-                            Text("\(megabytes) MB/s").tag(Int64?.some(Int64(megabytes) << 20))
+                        ForEach(LimitUnit.megabytesPerSecond.choices([1, 2, 5, 10, 20, 50], saved: savedRate), id: \.self) { rate in
+                            Text(LimitUnit.megabytesPerSecond.label(rate)).tag(Int64?.some(rate))
                         }
                     }
                 }

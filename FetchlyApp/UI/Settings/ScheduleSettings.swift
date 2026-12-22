@@ -15,9 +15,10 @@ struct ScheduleSection: View {
             }
             Text(t("settings.schedule.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
-            RowPicker(t("settings.slow.speed"), selection: $slow.megabytesPerSecond) {
-                ForEach([1, 2, 5, 10, 20], id: \.self) { Text("\($0) MB/s").tag($0) }
-            }
+            LimitPicker(t("settings.slow.speed"), .megabytesPerSecond, [1, 2, 5, 10, 20], selection: Binding(
+                get: { slow.bytesPerSecond },
+                set: { if let speed = $0 { slow.bytesPerSecond = speed } }
+            ))
             Toggle(t("settings.slow.on"), isOn: $slow.on)
             Toggle(t("settings.slow.scheduled"), isOn: $slow.scheduled)
             if slow.scheduled {
@@ -45,7 +46,7 @@ struct ScheduleSection: View {
 /// Network and power conditions, the disk, the end of the queue, login.
 struct ConditionsSection: View {
     @State private var policy = AppSettings.networkPolicy()
-    @AppStorage("dkb-downloader:minimumFreeGB") private var minimumFreeGB = 1
+    @State private var minimumFree = AppSettings.minimumFreeBytes()
     @AppStorage("dkb-downloader:afterQueue") private var afterQueue = AfterQueueAction.nothing.rawValue
     @State private var loginStatus = LoginItem.status
     @State private var loginError: String?
@@ -63,10 +64,9 @@ struct ConditionsSection: View {
             }
             Text(t("settings.condition.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
-            RowPicker(t("settings.minimumFree"), selection: $minimumFreeGB) {
-                Text(t("settings.minimumFree.off")).tag(0)
-                ForEach([1, 2, 5, 10, 20], id: \.self) { Text("\($0) GB").tag($0) }
-            }
+            LimitPicker(
+                t("settings.minimumFree"), .gigabytes, [1, 2, 5, 10, 20], none: t("settings.minimumFree.off"), selection: $minimumFree
+            )
             Text(t("settings.minimumFree.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
             RowPicker(t("settings.afterQueue"), selection: $afterQueue) {
@@ -98,7 +98,10 @@ struct ConditionsSection: View {
             AppSettings.setNetworkPolicy(value)
             QueuePolicyController.shared.evaluate()
         }
-        .onChange(of: minimumFreeGB) { _, _ in QueuePolicyController.shared.evaluate() }
+        .onChange(of: minimumFree) { _, value in
+            AppSettings.setMinimumFreeBytes(value)
+            QueuePolicyController.shared.evaluate()
+        }
         .onAppear { loginStatus = LoginItem.status }
     }
 
@@ -118,6 +121,33 @@ struct ConditionsSection: View {
             loginError = error.localizedDescription
         }
         loginStatus = LoginItem.status
+    }
+}
+
+/// A menu of round limits, and the one it opened with when that isn't one.
+struct LimitPicker: View {
+    let title: String
+    let unit: LimitUnit
+    let counts: [Int]
+    /// The name of the choice without a limit, where there is one.
+    let none: String?
+    @Binding var selection: Int64?
+    @State private var saved: Int64?
+
+    init(_ title: String, _ unit: LimitUnit, _ counts: [Int], none: String? = nil, selection: Binding<Int64?>) {
+        self.title = title
+        self.unit = unit
+        self.counts = counts
+        self.none = none
+        _selection = selection
+        _saved = State(initialValue: selection.wrappedValue)
+    }
+
+    var body: some View {
+        RowPicker(title, selection: $selection) {
+            if let none { Text(none).tag(Int64?.none) }
+            ForEach(unit.choices(counts, saved: saved), id: \.self) { Text(unit.label($0)).tag(Int64?.some($0)) }
+        }
     }
 }
 

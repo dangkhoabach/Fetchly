@@ -1,4 +1,5 @@
 import AppKit
+import FetchlyCore
 import SwiftUI
 import SystemConfiguration
 import UniformTypeIdentifiers
@@ -43,8 +44,8 @@ struct TorrentsSection: View {
             ))
             Text(t("settings.torrents.partialNamesHint")).font(.caption).foregroundStyle(Theme.tertiary)
 
-            numberField(t("settings.torrents.download"), $preferences.downloadKB, unit: "KB/s")
-            numberField(t("settings.torrents.upload"), $preferences.uploadKB, unit: "KB/s")
+            numberField(t("settings.torrents.download"), kilobytes(\.downloadLimit), unit: "KB/s")
+            numberField(t("settings.torrents.upload"), kilobytes(\.uploadLimit), unit: "KB/s")
             Text(t("settings.torrents.speedHint")).font(.caption).foregroundStyle(Theme.tertiary)
 
             Toggle(t("settings.torrents.seed"), isOn: $preferences.seeds)
@@ -94,8 +95,6 @@ struct TorrentsSection: View {
         .onChange(of: preferences) { _, value in
             var value = value
             value.port = min(max(value.port, 0), 65_535)
-            value.downloadKB = max(value.downloadKB, 0)
-            value.uploadKB = max(value.uploadKB, 0)
             if value != preferences {
                 preferences = value
                 return
@@ -239,6 +238,13 @@ struct TorrentsSection: View {
     }
 
     // MARK: - Rows
+
+    private func kilobytes(_ limit: WritableKeyPath<TorrentPreferences, Int64?>) -> Binding<Int> {
+        Binding(
+            get: { LimitUnit.kilobytesPerSecond.count(preferences[keyPath: limit]) },
+            set: { preferences[keyPath: limit] = LimitUnit.kilobytesPerSecond.limit($0, was: preferences[keyPath: limit]) }
+        )
+    }
 
     private func numberField(_ title: String, _ value: Binding<Int>, unit: String? = nil, width: CGFloat = 90) -> some View {
         LabeledContent(title) {

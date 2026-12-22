@@ -20,7 +20,7 @@ struct SettingsView: View {
     @AppStorage("dkb-downloader:cookiesFile") private var cookiesFile = ""
     @AppStorage("dkb-downloader:maxConcurrentDownloads") private var maxConcurrentDownloads = 3
     @AppStorage("dkb-downloader:clipboardSuggestions") private var clipboardSuggestions = true
-    @AppStorage("dkb-downloader:rateLimitMBs") private var rateLimitMBs = 0
+    @State private var speedLimit = AppSettings.speedLimitBytes()
     @AppStorage("dkb-downloader:subtitleLanguages") private var subtitleLanguages = "en,vi"
     @AppStorage("dkb-downloader:httpConnections") private var httpConnections = 0
     @AppStorage("dkb-downloader:perHostConnections") private var perHostConnections = 8
@@ -91,13 +91,14 @@ struct SettingsView: View {
                 Text(t("settings.maxConcurrentHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 Toggle(t("settings.clipboardSuggestions"), isOn: $clipboardSuggestions)
                 Text(t("settings.clipboardSuggestionsHint")).font(.caption).foregroundStyle(Theme.tertiary)
-                RowPicker(t("settings.rateLimit"), selection: $rateLimitMBs) {
-                    Text(t("settings.rateLimit.unlimited")).tag(0)
-                    ForEach([1, 2, 5, 10, 20, 50], id: \.self) { megabytes in
-                        Text("\(megabytes) MB/s").tag(megabytes)
-                    }
+                LimitPicker(
+                    t("settings.rateLimit"), .megabytesPerSecond, [1, 2, 5, 10, 20, 50], none: t("settings.rateLimit.unlimited"),
+                    selection: $speedLimit
+                )
+                .onChange(of: speedLimit) { _, value in
+                    AppSettings.setSpeedLimitBytes(value)
+                    QueuePolicyController.shared.evaluate()
                 }
-                .onChange(of: rateLimitMBs) { _, _ in QueuePolicyController.shared.evaluate() }
                 Text(t("settings.rateLimitHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 RowPicker(t("settings.connections"), selection: $httpConnections) {
                     Text(t("settings.connections.automatic")).tag(0)

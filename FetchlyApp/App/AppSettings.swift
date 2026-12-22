@@ -20,7 +20,10 @@ enum AppSettings {
         static let spotlightLibrary = "dkb-downloader:spotlightLibrary"
         static let maxConcurrentDownloads = "dkb-downloader:maxConcurrentDownloads"
         static let clipboardSuggestions = "dkb-downloader:clipboardSuggestions"
+        /// Up to 3.0.5, in units of 1024 × 1024 bytes; still written for those
+        /// versions, as `minimumFreeGB` is.
         static let rateLimitMBs = "dkb-downloader:rateLimitMBs"
+        static let rateLimitBytes = "dkb-downloader:rateLimitBytes"
         static let subtitleLanguages = "dkb-downloader:subtitleLanguages"
         static let httpConnections = "dkb-downloader:httpConnections"
         static let perHostConnections = "dkb-downloader:perHostConnections"
@@ -30,6 +33,7 @@ enum AppSettings {
         static let slowMode = "dkb-downloader:slowMode"
         static let networkPolicy = "dkb-downloader:networkPolicy"
         static let minimumFreeGB = "dkb-downloader:minimumFreeGB"
+        static let minimumFreeBytes = "dkb-downloader:minimumFreeBytes"
         static let afterQueue = "dkb-downloader:afterQueue"
         static let browserIntegration = "dkb-downloader:browserIntegration"
         static let browsersSeen = "dkb-downloader:browsersSeen"
@@ -145,20 +149,19 @@ enum AppSettings {
         return stored > 0 ? stored : 3
     }
 
-    /// What a "MB" of the speed limits is, the same as in the speeds shown.
-    static let bytesPerMegabyte: Int64 = 1_000_000
-
     /// A yt-dlp rate in bytes, or `nil` for no cap — 0/absent means
     /// unlimited, which is the default. Its own "5M" would be 5 MiB.
     static func rateLimit() -> String? {
-        let megabytesPerSecond = defaults.integer(forKey: Keys.rateLimitMBs)
-        return megabytesPerSecond > 0 ? "\(Int64(megabytesPerSecond) * bytesPerMegabyte)" : nil
+        speedLimitBytes().map(String.init)
     }
 
     /// The same limit in bytes per second, over all downloads together.
     static func speedLimitBytes() -> Int64? {
-        let megabytesPerSecond = defaults.integer(forKey: Keys.rateLimitMBs)
-        return megabytesPerSecond > 0 ? Int64(megabytesPerSecond) * bytesPerMegabyte : nil
+        limit(.megabytesPerSecond, Keys.rateLimitBytes, older: Keys.rateLimitMBs)
+    }
+
+    static func setSpeedLimitBytes(_ value: Int64?) {
+        setLimit(value, .megabytesPerSecond, Keys.rateLimitBytes, older: Keys.rateLimitMBs)
     }
 
     /// Connections per file download; nil (0 or absent) adjusts them.
@@ -279,15 +282,24 @@ enum AppSettings {
         store(value, Keys.networkPolicy)
     }
 
-    /// The free space a download folder's disk keeps, in GB; 0 is off and
-    /// absent means 1.
-    static func minimumFreeGB() -> Int {
-        defaults.object(forKey: Keys.minimumFreeGB) == nil ? 1 : max(0, defaults.integer(forKey: Keys.minimumFreeGB))
+    /// The free space a download folder's disk keeps; nil is off, and 1 GB
+    /// until it is set.
+    static func minimumFreeBytes() -> Int64? {
+        defaults.object(forKey: Keys.minimumFreeGB) == nil
+            ? LimitUnit.gigabytes.bytes : limit(.gigabytes, Keys.minimumFreeBytes, older: Keys.minimumFreeGB)
     }
 
-    static func minimumFreeBytes() -> Int64? {
-        let gigabytes = minimumFreeGB()
-        return gigabytes > 0 ? Int64(gigabytes) << 30 : nil
+    static func setMinimumFreeBytes(_ value: Int64?) {
+        setLimit(value, .gigabytes, Keys.minimumFreeBytes, older: Keys.minimumFreeGB)
+    }
+
+    private static func limit(_ unit: LimitUnit, _ key: String, older: String) -> Int64? {
+        unit.saved(bytes: (defaults.object(forKey: key) as? NSNumber)?.int64Value, olderCount: defaults.integer(forKey: older))
+    }
+
+    private static func setLimit(_ value: Int64?, _ unit: LimitUnit, _ key: String, older: String) {
+        defaults.set(value.map { NSNumber(value: $0) }, forKey: key)
+        defaults.set(unit.olderCount(value), forKey: older)
     }
 
     static func afterQueue() -> AfterQueueAction {
@@ -315,9 +327,14 @@ struct TorrentPreferences: Codable, Equatable {
     var requireEncryption = false
     /// Over every torrent; 0 keeps libtorrent's own limit.
     var maxConnections = 0
-    /// KB/s over every torrent; 0 for no limit.
-    var downloadKB = 0
-    var uploadKB = 0
+    /// The limits over every torrent as versions up to 3.0.5 saved them, in
+    /// units of 1024 bytes with 0 for none. Still written, because those
+    /// versions can't load the settings without them.
+    private var downloadKB = 0
+    private var uploadKB = 0
+    /// The same in bytes per second.
+    private var downloadBytes: Int64?
+    private var uploadBytes: Int64?
     /// Finished torrents share what they downloaded, until a limit is met.
     var seeds = true
     /// nil for no limit.
@@ -332,6 +349,16 @@ struct TorrentPreferences: Codable, Equatable {
     /// A block list of addresses that peers and trackers can't come from;
     /// nil when none is used.
     var ipFilterPath: String?
+
+    /// Bytes per second over every torrent; nil for no limit.
+    var downloadLimit: Int64? {
+        get { LimitUnit.kilobytesPerSecond.saved(bytes: downloadBytes, olderCount: downloadKB) }
+        set { (downloadBytes, downloadKB) = (newValue, LimitUnit.kilobytesPerSecond.olderCount(newValue)) }
+    }
+    var uploadLimit: Int64? {
+        get { LimitUnit.kilobytesPerSecond.saved(bytes: uploadBytes, olderCount: uploadKB) }
+        set { (uploadBytes, uploadKB) = (newValue, LimitUnit.kilobytesPerSecond.olderCount(newValue)) }
+    }
 }
 
 /// The hours downloads may run in.
@@ -345,12 +372,19 @@ struct DownloadSchedule: Codable, Equatable {
 /// hand, during set hours, or while a condition asks for it.
 struct SlowMode: Codable, Equatable {
     var on = false
-    var megabytesPerSecond = 1
+    /// As versions up to 3.0.5 saved the speed, and need it, in units of
+    /// 1024 × 1024 bytes.
+    private var megabytesPerSecond = 1
+    /// The speed itself; those versions leave it out.
+    private var speedBytes: Int64? = LimitUnit.megabytesPerSecond.bytes
     var scheduled = false
     /// Working hours on weekdays.
     var window = WeeklyWindow(days: [2, 3, 4, 5, 6], start: 9 * 60, end: 17 * 60)
 
-    var bytesPerSecond: Int64 { Int64(max(1, megabytesPerSecond)) * AppSettings.bytesPerMegabyte }
+    var bytesPerSecond: Int64 {
+        get { LimitUnit.megabytesPerSecond.saved(bytes: speedBytes, olderCount: max(1, megabytesPerSecond)) ?? LimitUnit.megabytesPerSecond.bytes }
+        set { (speedBytes, megabytesPerSecond) = (newValue, LimitUnit.megabytesPerSecond.olderCount(newValue)) }
+    }
 }
 
 /// What happens once nothing is left to download.

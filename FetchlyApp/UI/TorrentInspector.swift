@@ -347,6 +347,8 @@ struct TorrentOptionsSheet: View {
 
     enum Limit: Hashable { case standard, none, custom }
 
+    /// What the torrent had when the sheet opened.
+    @State private var saved = TorrentLimits()
     @State private var downloadKB = 0
     @State private var uploadKB = 0
     @State private var ratioMode = Limit.standard
@@ -415,8 +417,9 @@ struct TorrentOptionsSheet: View {
 
     private func load() {
         let limits = (try? AppServices.downloadRepo.torrentState(id: id))?.limits ?? TorrentLimits()
-        downloadKB = Int((limits.downloadLimit ?? 0) / 1024)
-        uploadKB = Int((limits.uploadLimit ?? 0) / 1024)
+        saved = limits
+        downloadKB = LimitUnit.kilobytesPerSecond.count(limits.downloadLimit)
+        uploadKB = LimitUnit.kilobytesPerSecond.count(limits.uploadLimit)
         (ratioMode, ratio) = switch limits.ratioLimit {
         case nil: (.standard, 1.0)
         case let value? where value < 0: (.none, 1.0)
@@ -431,8 +434,8 @@ struct TorrentOptionsSheet: View {
 
     private func save() {
         let limits = TorrentLimits(
-            downloadLimit: downloadKB > 0 ? Int64(downloadKB) * 1024 : nil,
-            uploadLimit: uploadKB > 0 ? Int64(uploadKB) * 1024 : nil,
+            downloadLimit: LimitUnit.kilobytesPerSecond.limit(downloadKB, was: saved.downloadLimit),
+            uploadLimit: LimitUnit.kilobytesPerSecond.limit(uploadKB, was: saved.uploadLimit),
             ratioLimit: ratioMode == .standard ? nil : ratioMode == .none ? -1 : max(0, ratio),
             seedingMinutes: timeMode == .standard ? nil : timeMode == .none ? -1 : max(0, minutes)
         )

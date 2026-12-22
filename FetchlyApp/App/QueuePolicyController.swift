@@ -132,7 +132,7 @@ final class QueuePolicyController {
             Task {
                 await NotificationManager.shared.notify(
                     title: t("notification.diskFull.title"),
-                    body: t("notification.diskFull.body", ["size": "\(AppSettings.minimumFreeGB()) GB"]),
+                    body: t("notification.diskFull.body", ["size": LimitUnit.gigabytes.label(AppSettings.minimumFreeBytes() ?? 0)]),
                     route: "queue"
                 )
             }
@@ -165,7 +165,7 @@ final class QueuePolicyController {
             return t("hold.summary", ["reasons": reasons.joined(separator: " · ")])
         }
         if slowActive {
-            return t("hold.slow", ["speed": "\(AppSettings.slowMode().megabytesPerSecond) MB/s"])
+            return t("hold.slow", ["speed": LimitUnit.megabytesPerSecond.label(AppSettings.slowMode().bytesPerSecond)])
         }
         return nil
     }
