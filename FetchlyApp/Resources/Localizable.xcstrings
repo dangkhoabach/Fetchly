@@ -1090,13 +1090,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default output format"
+            "value": "Merged videos are saved as"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Định dạng output mặc định"
+            "value": "Lưu video ghép thành"
           }
         }
       }
@@ -11879,6 +11879,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không thực hiện được thao tác ({domain}, lỗi {code})."
+          }
+        }
+      }
+    },
+    "settings.outputFormatHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only for online videos whose picture and sound come as two files. Every other download keeps its own file type. MP4 plays in most apps and on most devices; MKV doesn't open in QuickTime Player."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ dùng cho video trên mạng có hình và tiếng là hai file riêng. Mọi lượt tải khác giữ nguyên loại file của nó. MP4 mở được trên hầu hết ứng dụng và thiết bị; MKV không mở được bằng QuickTime Player."
           }
         }
       }

@@ -45,10 +45,6 @@ struct SettingsView: View {
                     }
                 }
                 OutputDirWarningView()
-                RowPicker(t("settings.outputFormat"), selection: $outputFormat) {
-                    Text("MP4").tag("mp4")
-                    Text("MKV").tag("mkv")
-                }
                 Toggle(t("settings.spotlight"), isOn: $spotlightLibrary)
                     .onChange(of: spotlightLibrary) { _, _ in LibrarySpotlight.sync() }
                 Text(t("settings.spotlightHint")).font(.caption).foregroundStyle(Theme.tertiary)
@@ -117,6 +113,11 @@ struct SettingsView: View {
                 Toggle(t("settings.resumeOnLaunch"), isOn: $resumeOnLaunch)
                 Toggle(t("settings.preventSleep"), isOn: $preventSleep)
                     .onChange(of: preventSleep) { _, _ in DownloadListStore.shared.updateSleepActivity() }
+                RowPicker(t("settings.outputFormat"), selection: $outputFormat) {
+                    Text("MP4").tag("mp4")
+                    Text("MKV").tag("mkv")
+                }
+                Text(t("settings.outputFormatHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 Toggle(t("settings.embedMetadata"), isOn: $embedMetadata)
                 Text(t("settings.embedMetadataHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 // Only has an effect with embedding on — that's what pulls
