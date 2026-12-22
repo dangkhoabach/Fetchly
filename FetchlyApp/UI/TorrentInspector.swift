@@ -3,34 +3,18 @@ import FetchlyCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The pieces a torrent has, as a bar: each column as full as the share of
-/// its pieces that are in.
+/// The pieces a torrent has, as blocks: each as full as the share of its
+/// pieces that are in.
 struct PieceMap: View {
     let pieces: [Bool]
 
     var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.secondary.opacity(0.2)))
-            guard !pieces.isEmpty else { return }
-            let columns = max(1, min(pieces.count, Int(size.width)))
-            let width = size.width / CGFloat(columns)
-            for column in 0..<columns {
-                let lower = column * pieces.count / columns
-                let upper = max(lower + 1, (column + 1) * pieces.count / columns)
-                let have = pieces[lower..<upper].lazy.filter { $0 }.count
-                guard have > 0 else { continue }
-                let share = Double(have) / Double(upper - lower)
-                let rect = CGRect(x: CGFloat(column) * width, y: 0, width: width + 0.5, height: size.height)
-                context.fill(Path(rect), with: .color(.accentColor.opacity(0.3 + 0.7 * share)))
-            }
-        }
-        .frame(height: 14)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-        .accessibilityElement()
-        .accessibilityLabel(t("inspector.pieceMap"))
-        .accessibilityValue(t("inspector.pieceMapValue", [
-            "done": "\(pieces.lazy.filter { $0 }.count)", "total": "\(pieces.count)",
-        ]))
+        BlockGrid(fill: .pieces(pieces, before: []), rows: 4, blockSize: InspectorGrid.block)
+            .accessibilityElement()
+            .accessibilityLabel(t("inspector.pieceMap"))
+            .accessibilityValue(t("inspector.pieceMapValue", [
+                "done": "\(pieces.lazy.filter { $0 }.count)", "total": "\(pieces.count)",
+            ]))
     }
 }
 
@@ -135,7 +119,7 @@ struct TorrentFilesList: View {
                 choose(row, wanted: !state.all)
             } label: {
                 Image(systemName: state.all ? "checkmark.square.fill" : state.none ? "square" : "minus.square.fill")
-                    .foregroundStyle(state.none ? Color.secondary : Color.accentColor)
+                    .foregroundStyle(state.none ? Theme.tertiary : Theme.accent)
             }
             .buttonStyle(.plain)
             .disabled(!editable)
@@ -144,15 +128,15 @@ struct TorrentFilesList: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: row.name).lineLimit(1).truncationMode(.middle).help(row.id)
                 HStack(spacing: 6) {
-                    Text(DownloadProgress.formatBytes(Double(size)))
+                    Text(Figures.size(size))
                     if wantedSize > 0 {
                         Text("\(Int(Double(done) / Double(wantedSize) * 100))%")
                     }
                     if !row.isFolder, let index = row.indices.first, priorities[index] >= 7 {
-                        Text(t("home.torrentPriorityHigh")).foregroundStyle(.orange)
+                        Text(t("home.torrentPriorityHigh")).foregroundStyle(Theme.warning)
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
                 .monospacedDigit()
             }
             Spacer(minLength: 4)
@@ -247,11 +231,11 @@ struct TorrentPeersList: View {
                 HStack(spacing: 8) {
                     Text(verbatim: peer.client.isEmpty ? t("inspector.peerUnknown") : peer.client).lineLimit(1)
                     Spacer()
-                    Text(verbatim: "↓ " + DownloadProgress.formatBytes(Double(peer.downloadRate)) + "/s")
-                    Text(verbatim: "↑ " + DownloadProgress.formatBytes(Double(peer.uploadRate)) + "/s")
+                    Text(verbatim: "↓ " + Figures.speed(Double(peer.downloadRate)))
+                    Text(verbatim: "↑ " + Figures.speed(Double(peer.uploadRate)))
                     Text(peer.isSeed ? t("inspector.peerSeed") : "\(Int(peer.progress * 100))%")
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
                 .monospacedDigit()
             }
             .font(.caption)
@@ -269,13 +253,13 @@ struct TorrentTrackersList: View {
 
     var body: some View {
         if trackers.isEmpty {
-            Text(t("inspector.noTrackers")).foregroundStyle(.secondary)
+            Text(t("inspector.noTrackers")).foregroundStyle(Theme.tertiary)
         }
         ForEach(trackers, id: \.url) { tracker in
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: tracker.url).font(.caption).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                 HStack(spacing: 8) {
-                    Text(state(tracker.state)).foregroundStyle(tracker.state == .failed ? .red : .secondary)
+                    Text(state(tracker.state)).foregroundStyle(tracker.state == .failed ? Theme.bad : Theme.tertiary)
                     if trackers.contains(where: { $0.tier != tracker.tier }) {
                         Text(t("inspector.trackerTier", ["tier": "\(tracker.tier + 1)"]))
                     }
@@ -293,9 +277,9 @@ struct TorrentTrackersList: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
                 if let message = tracker.message {
-                    Text(verbatim: message).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                    Text(verbatim: message).font(.caption).foregroundStyle(Theme.tertiary).lineLimit(3)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -326,13 +310,13 @@ private struct TrackerEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(t("inspector.trackers")).font(.headline)
-            Text(t("inspector.trackersHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("inspector.trackersHint")).font(.caption).foregroundStyle(Theme.tertiary)
             TextEditor(text: $text)
                 .font(.body.monospaced())
                 .frame(minWidth: 460, minHeight: 200)
                 .accessibilityLabel(t("inspector.editTrackers"))
             if let problem {
-                Text(verbatim: problem).font(.caption).foregroundStyle(.red)
+                Text(verbatim: problem).font(.caption).foregroundStyle(Theme.bad)
             }
             HStack {
                 Spacer()
@@ -351,7 +335,7 @@ private struct TrackerEditor: View {
             Task { await AppServices.downloadManager.setTorrentTrackers(downloadId: id, trackers) }
             dismiss()
         } catch {
-            problem = "\(error)"
+            problem = failureText("\(error)")
         }
     }
 }
@@ -378,7 +362,7 @@ struct TorrentOptionsSheet: View {
                 Section(t("torrentOptions.speed")) {
                     kilobytes(t("torrentOptions.download"), $downloadKB)
                     kilobytes(t("torrentOptions.upload"), $uploadKB)
-                    Text(t("torrentOptions.speedHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("torrentOptions.speedHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 }
                 Section(t("torrentOptions.seeding")) {
                     Picker(t("torrentOptions.ratio"), selection: $ratioMode) {
@@ -397,12 +381,12 @@ struct TorrentOptionsSheet: View {
                     if timeMode == .custom {
                         TextField(t("torrentOptions.minutes"), value: $minutes, format: .number)
                     }
-                    Text(t("torrentOptions.seedingHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("torrentOptions.seedingHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 }
             }
             .formStyle(.grouped)
             if let problem {
-                Text(verbatim: problem).font(.caption).foregroundStyle(.red)
+                Text(verbatim: problem).font(.caption).foregroundStyle(Theme.bad)
             }
             HStack {
                 Spacer()
@@ -424,7 +408,7 @@ struct TorrentOptionsSheet: View {
                     .labelsHidden()
                     .multilineTextAlignment(.trailing)
                     .frame(width: 90)
-                Text(verbatim: "KB/s").foregroundStyle(.secondary)
+                Text(verbatim: "KB/s").foregroundStyle(Theme.tertiary)
             }
         }
     }
@@ -457,7 +441,7 @@ struct TorrentOptionsSheet: View {
                 try await AppServices.downloadManager.setTorrentLimits(downloadId: id, limits)
                 dismiss()
             } catch {
-                problem = "\(error)"
+                problem = failureText("\(error)")
             }
         }
     }

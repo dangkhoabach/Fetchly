@@ -29,7 +29,12 @@ final class AddDownloadViewModel {
     private var fetchedUrl: String?
     var platform: String?
     var selectedFormatId: String?
+    /// The batch tab's switch; a single link has the sound as a choice.
     var audioOnly = false
+    /// The folder picked for this video; nil saves it with others of its kind.
+    var mediaOutputDir: String?
+    /// Whether this video gets its subtitles; starts as Settings says.
+    var subtitles = false
     /// Per-download rather than a setting: whether chapters are worth having
     /// as separate files depends on the video in front of you, not on a
     /// standing preference.
@@ -55,6 +60,13 @@ final class AddDownloadViewModel {
     var torrentSequential = false
     /// What the spinner waits for, when it takes longer than a moment.
     private(set) var loadingNote: String?
+
+    /// The link the card on screen is about. With other text in the field,
+    /// Fetch comes back.
+    private(set) var foundLink: String?
+    var showsFound: Bool {
+        foundLink != nil && foundLink == url.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     /// yt-dlp couldn't read the page; this link can still be fetched as it is.
     private(set) var plainFileOffer: String?
@@ -161,6 +173,8 @@ final class AddDownloadViewModel {
         loading = true
         info = nil
         fetchedUrl = nil
+        foundLink = nil
+        mediaOutputDir = nil
         fileLink = nil
         torrent = nil
         loadingNote = nil
@@ -193,11 +207,12 @@ final class AddDownloadViewModel {
             return
         case .file(let link):
             guard !Task.isCancelled else { return }
+            foundLink = trimmed
             showFileCard(link)
             return
         case .unavailable(let reason):
             guard !Task.isCancelled else { return }
-            errorMessage = reason
+            errorMessage = failureText(reason)
             return
         case .media:
             guard !Task.isCancelled else { return }
@@ -215,10 +230,9 @@ final class AddDownloadViewModel {
             fetchWarnings = fetched.warnings
             fetchedUrl = trimmed
             try? urlHistoryRepo.upsert(url: trimmed, title: result.title)
-            // Without an audio track of its own the switch isn't shown, so
-            // it can't be left on from an earlier link.
-            if !result.formats.contains(where: { $0.hasAudio && !$0.hasVideo }) { audioOnly = false }
-            selectedFormatId = defaultFormatId(for: result, audioOnly: audioOnly)
+            foundLink = trimmed
+            subtitles = AppSettings.embedMetadata()
+            selectedFormatId = Self.defaultFormatId(for: result)
         } catch {
             // A cancelled fetch surfaces as the killed process's non-zero
             // exit; that's the user's own doing, not something to report.
@@ -253,10 +267,11 @@ final class AddDownloadViewModel {
         do {
             let offer = try await LinkStarter.loadTorrent(link)
             guard !Task.isCancelled else { return }
+            foundLink = link
             showTorrentCard(offer, link: link)
         } catch {
             guard !Task.isCancelled, !(error is CancellationError) else { return }
-            errorMessage = "\(t("home.torrentLoadError")): \(error)"
+            errorMessage = failureText("\(t("home.torrentLoadError")): \(error)")
         }
     }
 
@@ -399,26 +414,34 @@ final class AddDownloadViewModel {
         }
     }
 
-    private func defaultFormatId(for info: VideoInfo, audioOnly: Bool) -> String? {
-        if audioOnly {
-            return info.formats
-                .filter { $0.hasAudio && !$0.hasVideo }
-                .max { ($0.tbr ?? 0) < ($1.tbr ?? 0) }?
-                .formatId
-        }
-        let bestVideo = info.formats
-            .filter(\.hasVideo)
-            .max { ($0.height ?? 0) < ($1.height ?? 0) }
-        let bestImage = info.formats
-            .filter { !$0.hasVideo && !$0.hasAudio }
-            .max { ($0.filesize ?? 0) < ($1.filesize ?? 0) }
-        return bestVideo?.formatId ?? bestImage?.formatId
+    /// The first choice offered, or a photo post's largest picture.
+    private static func defaultFormatId(for info: VideoInfo) -> String? {
+        info.qualityChoices.first?.id
+            ?? info.formats.filter { !$0.hasVideo && !$0.hasAudio }.max { ($0.filesize ?? 0) < ($1.filesize ?? 0) }?.formatId
     }
 
-    func setAudioOnly(_ enabled: Bool) {
-        audioOnly = enabled
-        guard let info else { return }
-        selectedFormatId = defaultFormatId(for: info, audioOnly: enabled)
+    private var selectedFormat: VideoFormat? { info?.formats.first { $0.formatId == selectedFormatId } }
+    var selectsAudio: Bool { selectedFormat.map { !$0.hasVideo && $0.hasAudio } ?? false }
+
+    /// Where the video goes: the folder picked, or the one of its kind.
+    var mediaFolder: String {
+        mediaOutputDir ?? LinkStarter.outputDir(fileName: nil, url: fetchedUrl ?? "", isMedia: true, audioOnly: selectsAudio)
+    }
+
+    /// The languages of Settings the video has subtitles in.
+    var offeredSubtitles: [String] {
+        guard let info, selectedFormat?.hasVideo == true else { return [] }
+        return info.subtitles(matching: AppSettings.subtitleLanguages())
+    }
+
+    /// What pressing Download fetches, when it is known.
+    var downloadSize: Int64? {
+        if let fileLink {
+            let sizes = [fileLink.size] + fileLink.otherFiles.map(\.size)
+            return sizes.contains(nil) ? nil : sizes.compactMap { $0 }.reduce(0, +)
+        }
+        if torrent != nil { return torrentWantedSize }
+        return selectedFormatId.flatMap { info?.downloadSize(formatId: $0) }
     }
 
     func download() async {
@@ -446,13 +469,14 @@ final class AddDownloadViewModel {
             url: fetchedUrl,
             title: info.title,
             formatSelector: selector,
-            outputDir: LinkStarter.outputDir(fileName: nil, url: fetchedUrl, isMedia: true, audioOnly: !format.hasVideo && format.hasAudio),
+            outputDir: mediaFolder,
             outputFormat: AppSettings.outputFormat(),
             embedMetadata: AppSettings.embedMetadata(),
             audioOnly: !format.hasVideo && format.hasAudio,
             cookiesBrowser: AppSettings.cookiesBrowser(),
             rateLimit: AppSettings.rateLimit(),
             subtitleLanguages: AppSettings.subtitleLanguages(),
+            embedSubtitles: offeredSubtitles.isEmpty ? nil : subtitles,
             cookiesFile: AppSettings.cookiesFile(),
             // The toggle is only shown when the video has chapters; the
             // property itself keeps its last value across fetches, so a
@@ -536,7 +560,7 @@ final class AddDownloadViewModel {
                     switch lookup {
                     case .failed(let message):
                         batchItems[index].status = .error
-                        batchItems[index].message = message
+                        batchItems[index].message = failureText(message)
                         continue
                     case .torrent:
                         // Every file of it; a magnet link waits for its peers.
@@ -563,7 +587,7 @@ final class AddDownloadViewModel {
                     batchItems[index].status = .done
                 } catch {
                     batchItems[index].status = .error
-                    batchItems[index].message = "\(error)"
+                    batchItems[index].message = failureText("\(error)")
                 }
             }
         }

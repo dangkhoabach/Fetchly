@@ -238,7 +238,7 @@ public enum TorrentAlert: Sendable, Equatable, Codable {
     case sessionLost
 }
 
-public enum TorrentError: Error, Equatable, CustomStringConvertible {
+public enum TorrentError: LocalizedError, Equatable, CustomStringConvertible {
     case sessionUnavailable
     case rejected(String)
     /// No peer sent a magnet link's metadata in time.
@@ -257,6 +257,8 @@ public enum TorrentError: Error, Equatable, CustomStringConvertible {
         case .cancelled: return "Stopped"
         }
     }
+
+    public var errorDescription: String? { description }
 }
 
 /// What a .torrent file holds, read without a session.

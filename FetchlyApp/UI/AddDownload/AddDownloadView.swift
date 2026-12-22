@@ -3,20 +3,6 @@ import FetchlyCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Sizes on the Add sheet's cards, in binary units as yt-dlp shows them.
-func formatSize(_ bytes: Int64?) -> String {
-    guard let bytes, bytes > 0 else { return "—" }
-    let mb = Double(bytes) / (1024 * 1024)
-    return mb > 1024 ? String(format: "%.2f GB", mb / 1024) : String(format: "%.1f MB", mb)
-}
-
-private func formatDuration(_ seconds: Double?) -> String {
-    guard let seconds, seconds > 0 else { return "—" }
-    let m = Int(seconds) / 60
-    let s = Int(seconds) % 60
-    return "\(m):\(String(format: "%02d", s))"
-}
-
 /// The Add sheet: one link, several links, or the files of a site, with
 /// Close and the tab's main action at the bottom. Everything in it is
 /// dropped when it closes; a download that starts closes it on the list.
@@ -26,34 +12,48 @@ struct AddDownloadView: View {
     @Bindable private var navigation = AppNavigationState.shared
     @FocusState private var linkFieldFocused: Bool
     @State private var recentLinks: [UrlHistoryEntry] = []
+    @State private var showsAllFormats = false
+    @State private var freeSpace: Int64?
 
     /// Recent links offered under an empty link field.
     private static let recentShown = 6
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker(t("nav.home"), selection: $navigation.addTab) {
-                Text(t("add.tabLink")).tag(AddTab.link)
-                Text(t("add.tabBatch")).tag(AddTab.batch)
-                Text(t("add.tabSite")).tag(AddTab.site)
+            HStack {
+                Text(t("add.title")).font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Picker(t("add.title"), selection: $navigation.addTab) {
+                    Text(t("add.tabLink")).tag(AddTab.link)
+                    Text(t("add.tabBatch")).tag(AddTab.batch)
+                    Text(t("add.tabSite")).tag(AddTab.site)
+                }
+                .pickerStyle(.segmented)
+                .controlSize(.large)
+                .labelsHidden()
+                .fixedSize()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .padding(12)
-            Divider()
+            .padding(.horizontal, 24)
+            .padding(.top, 18)
+            .padding(.bottom, 14)
             ScrollView {
                 if navigation.addTab == .site {
                     SiteGrabberView(viewModel: siteGrabber)
                 } else {
-                    linkAndBatch.padding(20)
+                    linkAndBatch
+                        .padding(.horizontal, 24)
+                        .padding(.top, 2)
+                        .padding(.bottom, 20)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Divider()
+            Rectangle().fill(Theme.line).frame(height: 1)
             footer
         }
-        .frame(width: 680, height: 600)
+        .frame(width: 760, height: 660)
+        .background(Theme.window)
+        .task(id: saveFolder) { freeSpace = saveFolder.flatMap(DownloadManager.volumeFreeSpace) }
         .confirmationDialog(
             duplicateTitle, isPresented: Binding(
                 get: { viewModel.duplicate != nil },
@@ -131,11 +131,11 @@ struct AddDownloadView: View {
         VStack(alignment: .leading, spacing: 16) {
             if let errorMessage = viewModel.errorMessage {
                 Text(errorMessage)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Theme.bad)
                     .font(.callout)
                 if viewModel.plainFileOffer != nil {
                     Button(t("home.downloadAsFile")) { Task { await viewModel.downloadPlainFile() } }
-                        .buttonStyle(.bordered)
+                        .quietButtonStyle()
                 }
             }
 
@@ -150,7 +150,7 @@ struct AddDownloadView: View {
                 if viewModel.loading, let note = viewModel.loadingNote {
                     Text(note)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                 }
                 warningsSection
                 if let link = viewModel.fileLink {
@@ -172,21 +172,21 @@ struct AddDownloadView: View {
         if !recentLinks.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 Text(t("library.tabRecent"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 4)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .padding(.bottom, 6)
                 ForEach(recentLinks) { entry in
                     Button {
                         viewModel.url = entry.url
                         viewModel.startFetch()
                     } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.tertiary)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(verbatim: entry.title).lineLimit(1)
                                 Text(verbatim: entry.url)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.tertiary)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }
@@ -201,15 +201,41 @@ struct AddDownloadView: View {
         }
     }
 
+    /// Where the link on screen is saved; nil while there is none.
+    private var saveFolder: String? {
+        guard navigation.addTab == .link else { return nil }
+        if viewModel.fileLink != nil { return viewModel.fileOutputDir }
+        if viewModel.torrent != nil { return viewModel.torrentOutputDir }
+        return viewModel.info != nil ? viewModel.mediaFolder : nil
+    }
+
     private var footer: some View {
-        HStack {
+        HStack(spacing: 10) {
+            Text(footerNote).font(.system(size: 12.5)).foregroundStyle(Theme.tertiary).lineLimit(1)
             Spacer()
-            Button(t("add.close")) { navigation.showAddDownload = false }
+            Button { navigation.showAddDownload = false } label: { Text(t("add.close")).padding(.horizontal, 4) }
+                .quietButtonStyle()
                 .keyboardShortcut(.cancelAction)
             primaryButton
         }
         .controlSize(.large)
-        .padding(12)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+    }
+
+    private var footerNote: String {
+        guard saveFolder != nil else { return "" }
+        let connections = AppSettings.httpConnections() ?? AppSettings.perHostConnections()
+        return [
+            viewModel.torrent == nil && connections > 1 ? t("add.connections", ["count": "\(connections)"]) : nil,
+            freeSpace.map { t("add.free", ["size": Figures.size($0)]) },
+        ].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// "Download 1.37 GB", or only "Download" when the size isn't known.
+    private var downloadTitle: String {
+        guard let size = viewModel.downloadSize, size > 0 else { return t("home.download") }
+        return t("add.downloadSize", ["size": Figures.size(size)])
     }
 
     /// The tab's main action; none while a link has nothing to download yet,
@@ -219,22 +245,22 @@ struct AddDownloadView: View {
         switch navigation.addTab {
         case .link:
             if viewModel.fileLink != nil {
-                primary(t("home.download"), busy: viewModel.starting, disabled: viewModel.starting) {
+                primary(downloadTitle, icon: "arrow.down", busy: viewModel.starting, disabled: viewModel.starting) {
                     await viewModel.downloadFile()
                 }
             } else if viewModel.torrent != nil {
-                primary(t("home.download"), busy: viewModel.starting, disabled: viewModel.starting || viewModel.torrentWantedSize == 0) {
+                primary(downloadTitle, icon: "arrow.down", busy: viewModel.starting, disabled: viewModel.starting || viewModel.torrentWantedSize == 0) {
                     await viewModel.downloadTorrent()
                 }
             } else if viewModel.info != nil {
-                primary(t("home.download"), busy: viewModel.starting, disabled: viewModel.starting || viewModel.selectedFormatId == nil) {
+                primary(downloadTitle, icon: "arrow.down", busy: viewModel.starting, disabled: viewModel.starting || viewModel.selectedFormatId == nil) {
                     await viewModel.download()
                 }
             }
         case .batch:
             if !viewModel.batchRunning, !viewModel.batchItems.isEmpty {
-                Button(t("add.showDownloads")) { navigation.showDownloads() }
-                    .buttonStyle(.borderedProminent)
+                Button { navigation.showDownloads() } label: { MainButtonLabel(title: t("add.showDownloads")) }
+                    .mainButtonStyle()
                     .keyboardShortcut(.defaultAction)
             } else {
                 primary(
@@ -254,17 +280,17 @@ struct AddDownloadView: View {
         }
     }
 
-    private func primary(_ title: String, busy: Bool, disabled: Bool, action: @escaping @MainActor () async -> Void) -> some View {
+    private func primary(_ title: String, icon: String? = nil, busy: Bool, disabled: Bool, action: @escaping @MainActor () async -> Void) -> some View {
         Button {
             Task { await action() }
         } label: {
             if busy {
                 ProgressView().controlSize(.small)
             } else {
-                Text(title)
+                MainButtonLabel(title: title, systemImage: icon)
             }
         }
-        .buttonStyle(.borderedProminent)
+        .mainButtonStyle()
         .keyboardShortcut(.defaultAction)
         .disabled(disabled)
     }
@@ -305,68 +331,77 @@ struct AddDownloadView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(t("home.ytdlpWarning"))
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warning)
                 ForEach(viewModel.fetchWarnings, id: \.self) { warning in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Theme.warning)
                         Text(warning)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.tertiary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.warningSoft, in: RoundedRectangle(cornerRadius: 12))
         }
     }
 
     private var fetchSection: some View {
-        HStack {
+        HStack(spacing: 12) {
+            Image(systemName: "link")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
             TextField(t("home.urlPlaceholder"), text: $viewModel.url)
-                .textFieldStyle(.roundedBorder)
-                .controlSize(.large)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
                 .focused($linkFieldFocused)
                 .onSubmit { viewModel.startFetch() }
-            fetchInfoButton
+            fetchState
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .frame(height: 46)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(linkFieldFocused || viewModel.showsFound ? Theme.accent : Theme.line))
     }
 
-    /// Only one `.borderedProminent` action on screen at a time, per Apple
-    /// HIG: once info's loaded, Download (below) is the screen's primary
-    /// action, so this steps back to `.bordered` instead of the two of them
-    /// competing as equally "primary" blue buttons. `.buttonStyle` takes a
-    /// concrete style type, so the two cases need separate `Button`s rather
-    /// than one ternary on the modifier.
+    /// At the end of the field: the button that looks the link up, how that
+    /// is going, or what the link turned out to be.
     @ViewBuilder
-    private var fetchInfoButton: some View {
+    private var fetchState: some View {
         if viewModel.loading {
             // Spinner *and* a way out: a stalled extraction otherwise left
             // this spinning with nothing to press until the 90s timeout.
             // Cancel kills the yt-dlp process, not just the Swift task.
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Button(t("home.fetchCancel")) { viewModel.cancelFetch() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-            }
+            ProgressView().controlSize(.small)
+            Button(t("home.fetchCancel")) { viewModel.cancelFetch() }.quietButtonStyle()
+        } else if viewModel.showsFound {
+            Chip(text: foundText, systemImage: "checkmark", color: Theme.good, background: Theme.goodSoft).padding(.trailing, 4)
         } else {
+            // The main action until something is found; Download is after that.
             let isDisabled = viewModel.url.trimmingCharacters(in: .whitespaces).isEmpty
             if viewModel.info == nil, viewModel.fileLink == nil, viewModel.torrent == nil {
-                Button(t("home.fetchInfo")) { viewModel.startFetch() }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                Button { viewModel.startFetch() } label: { MainButtonLabel(title: t("home.fetchInfo")) }
+                    .mainButtonStyle()
                     .disabled(isDisabled)
             } else {
-                Button(t("home.fetchInfo")) { viewModel.startFetch() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .disabled(isDisabled)
+                Button(t("home.fetchInfo")) { viewModel.startFetch() }.quietButtonStyle().disabled(isDisabled)
             }
         }
+    }
+
+    private var foundText: String {
+        if let link = viewModel.fileLink { return t(link.otherFiles.isEmpty ? "add.foundFile" : "add.foundFiles") }
+        if viewModel.torrent != nil { return t("add.foundTorrent") }
+        guard let info = viewModel.info, info.formats.contains(where: \.hasVideo) else {
+            return t(viewModel.selectsAudio ? "add.foundAudio" : "add.foundPhoto")
+        }
+        return t("add.foundVideo")
     }
 
     private var duplicateTitle: String {
@@ -379,79 +414,56 @@ struct AddDownloadView: View {
     /// A file link: what the server said about it, with the name, folder
     /// and an optional checksum to change before it starts.
     private func fileSection(_ link: FileLinkInfo) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(nsImage: NSWorkspace.shared.icon(for: fileType(of: viewModel.fileName)))
-                        .resizable()
-                        .frame(width: 48, height: 48)
-                    VStack(alignment: .leading, spacing: 4) {
-                        TextField(t("home.fileName"), text: $viewModel.fileName)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.headline)
-                        Text([fileType(of: viewModel.fileName).localizedDescription ?? link.contentType, formatSize(link.size)]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 14) {
+                IconTile(
+                    systemImage: OrganizationStore.shared.rules
+                        .classify(fileName: viewModel.fileName, url: link.url, contentType: link.contentType).systemImage,
+                    size: 52
+                )
+                VStack(alignment: .leading, spacing: 5) {
+                    TextField(t("home.fileName"), text: $viewModel.fileName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 14, weight: .semibold))
+                    Text([fileType(of: viewModel.fileName).localizedDescription ?? link.contentType, link.size.map { Figures.size($0) }]
+                        .compactMap { $0 }.joined(separator: " · "))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.tertiary)
                 }
-                Divider()
-                LabeledContent(t("home.fileFolder")) {
-                    HStack {
-                        Text(verbatim: (viewModel.fileOutputDir as NSString).abbreviatingWithTildeInPath)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .foregroundStyle(.secondary)
-                        Button(t("settings.browse")) {
-                            if let picked = OutputDirWarningView.pickOutputDir(current: viewModel.fileOutputDir) {
-                                viewModel.fileOutputDir = picked
-                            }
-                        }
-                    }
-                }
-                // The space left once Settings' minimum is kept free.
-                if let size = link.size, let free = DownloadManager.volumeFreeSpace(viewModel.fileOutputDir),
-                   case let room = free - (AppSettings.minimumFreeBytes() ?? 0), size > room {
-                    Label(
-                        room > 0
-                            ? t("home.fileNoRoom", ["size": formatSize(size), "free": formatSize(room)])
-                            : t("home.fileNoRoomAtAll"),
-                        systemImage: "externaldrive.badge.exclamationmark"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                }
-                LabeledContent(t("home.fileResumable")) {
+            }
+            VStack(spacing: 0) {
+                SaveToRow(folder: viewModel.fileOutputDir) { viewModel.fileOutputDir = $0 }
+                AddRow(icon: "pause.circle", title: t("home.fileResumable")) {
                     Label(
                         link.canResume ? t("home.fileResumable.yes") : t("home.fileResumable.no"),
-                        systemImage: link.canResume ? "checkmark.circle" : "exclamationmark.triangle"
+                        systemImage: link.canResume ? "checkmark" : "exclamationmark.triangle"
                     )
-                    .foregroundStyle(link.canResume ? Color.secondary : Color.orange)
+                    .foregroundStyle(link.canResume ? Theme.text : Theme.warning)
                 }
-                LabeledContent(t("home.fileChecksum")) {
+                AddRow(icon: "checkmark.shield", title: t("home.fileChecksum")) {
                     TextField(t("home.fileChecksum"), text: $viewModel.fileChecksum, prompt: Text(t("home.fileChecksumPrompt")))
                         .textFieldStyle(.roundedBorder)
                         .labelsHidden()
                 }
                 if !link.mirrors.isEmpty {
-                    LabeledContent(t("home.fileMirrors")) {
-                        Text(t("home.fileMirrorsCount", ["count": "\(link.mirrors.count)"])).foregroundStyle(.secondary)
+                    AddRow(icon: "server.rack", title: t("home.fileMirrors")) {
+                        Text(t("home.fileMirrorsCount", ["count": "\(link.mirrors.count)"])).foregroundStyle(Theme.text)
                     }
                 }
-                if !link.otherFiles.isEmpty {
-                    Label(
-                        t(
-                            link.folder == nil ? "home.fileMetalinkMore" : "home.fileFolderMore",
-                            ["count": "\(link.otherFiles.count)", "folder": String(link.folder?.split(separator: "/").first ?? "")]
-                        ),
-                        systemImage: "doc.on.doc"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
             }
-            .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .card(radius: 14)
+            RoomWarning(size: link.size, free: freeSpace)
+            if !link.otherFiles.isEmpty {
+                Label(
+                    t(
+                        link.folder == nil ? "home.fileMetalinkMore" : "home.fileFolderMore",
+                        ["count": "\(link.otherFiles.count)", "folder": String(link.folder?.split(separator: "/").first ?? "")]
+                    ),
+                    systemImage: "doc.on.doc"
+                )
+                .font(.caption)
+                .foregroundStyle(Theme.tertiary)
+            }
         }
     }
 
@@ -459,171 +471,178 @@ struct AddDownloadView: View {
         UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
     }
 
-    @ViewBuilder
+    /// A video, a song or a photo post: a few choices of quality, the whole
+    /// list of formats one click further, and where it goes.
     private func infoSection(_ info: VideoInfo) -> some View {
-        let videoFormats = info.formats.filter(\.hasVideo).sorted { ($0.height ?? 0) > ($1.height ?? 0) }
-        let imageFormats = info.formats.filter { !$0.hasVideo && !$0.hasAudio }
-            .sorted { ($0.filesize ?? 0) > ($1.filesize ?? 0) }
-        let audioFormats = info.formats.filter { $0.hasAudio && !$0.hasVideo }
-            .sorted { ($0.tbr ?? 0) > ($1.tbr ?? 0) }
-
-        VStack(alignment: .leading, spacing: 20) {
-            // An explicit `.regularMaterial` fill (still a system material,
-            // not a hand-painted color — Liquid Glass on macOS 26+ applies
-            // to it the same as any other system surface) instead of a bare
-            // `GroupBox`: GroupBox's own automatic border reads as
-            // essentially invisible against this app's dark background,
-            // leaving the thumbnail/title looking like it's floating with
-            // no card at all. The audio-only toggle now lives in the same
-            // card (below a `Divider`) instead of sitting alone in its own
-            // unbounded row.
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    if let thumbnail = info.thumbnail, let thumbnailURL = URL(string: thumbnail) {
-                        AsyncImage(url: thumbnailURL) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Color.gray.opacity(0.2)
-                        }
-                        .frame(width: 160, height: 96)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(info.title).font(.headline)
-                            if let platform = viewModel.platform {
-                                Text(platform)
-                                    .font(.caption)
-                                    .padding(.horizontal, 6).padding(.vertical, 2)
-                                    .background(.secondary.opacity(0.15), in: Capsule())
+        let choices = info.qualityChoices
+        return VStack(alignment: .leading, spacing: 16) {
+            infoHeader(info)
+            if choices.isEmpty {
+                formatList(info)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(t("home.format.quality")).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 10) {
+                        ForEach(choices) { choice in
+                            QualityTile(choice: choice, isSelected: choice.id == viewModel.selectedFormatId) {
+                                viewModel.selectedFormatId = choice.id
                             }
                         }
-                        Text(formatDuration(info.duration)).font(.caption).foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
-                }
-
-                if !videoFormats.isEmpty, !audioFormats.isEmpty || info.chapterCount > 0 {
-                    Divider()
-                    // Only with an audio track to pick on its own: without
-                    // one the list would be empty and nothing could start.
-                    if !audioFormats.isEmpty {
-                        Toggle(isOn: Binding(get: { viewModel.audioOnly }, set: { viewModel.setAudioOnly($0) })) {
-                            Label(t("home.audioOnly"), systemImage: "music.note")
+                    // A lone tile isn't stretched across the sheet.
+                    .frame(maxWidth: choices.count < 3 ? CGFloat(choices.count) * 230 : .infinity)
+                    Button { showsAllFormats.toggle() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .bold))
+                                .rotationEffect(.degrees(showsAllFormats ? 90 : 0))
+                            Text(t("add.allFormats", ["count": "\(info.formats.count)"]))
                         }
-                        .toggleStyle(.switch)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .contentShape(Rectangle())
                     }
-
-                    // Only offered when the video actually has chapters —
-                    // yt-dlp would simply produce nothing extra otherwise,
-                    // which reads as the toggle being broken.
-                    if info.chapterCount > 0 {
-                        Toggle(isOn: $viewModel.splitChapters) {
-                            Label(
-                                t("home.splitChapters", ["count": String(info.chapterCount)]),
-                                systemImage: "scissors"
-                            )
-                        }
-                        .toggleStyle(.switch)
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(t(showsAllFormats ? "add.expanded" : "add.collapsed"))
+                    if showsAllFormats { formatList(info) }
                 }
             }
-            .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-
-            if viewModel.audioOnly, !audioFormats.isEmpty {
-                formatTable(audioFormats, icon: "music.note")
-            }
-
-            if !viewModel.audioOnly, !videoFormats.isEmpty {
-                if videoFormats.contains(where: { !$0.hasAudio }) {
-                    Text(t("home.noAudioHint"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                formatTable(videoFormats, icon: "video")
-            }
-
-            if videoFormats.isEmpty, !imageFormats.isEmpty {
-                formatTable(imageFormats, icon: "photo")
-            }
-
-        }
-    }
-
-    /// Hand-built rows, not a SwiftUI `Table` — a real `Table` always draws
-    /// its own header row, and the reference screenshot from the old Tauri
-    /// app has no header at all: just a radio dot, icon, and columns lined
-    /// up with fixed-width frames, thin dividers between rows, and a single
-    /// rounded card around the whole thing. That look isn't reachable with
-    /// `Table`'s public API, so this reproduces it directly.
-    private func formatTable(_ formats: [VideoFormat], icon: String) -> some View {
-        ScrollView {
             VStack(spacing: 0) {
-                ForEach(Array(formats.enumerated()), id: \.element.id) { index, format in
-                    formatRow(format, icon: icon, isEven: index.isMultiple(of: 2))
-                    if index < formats.count - 1 {
-                        Divider().opacity(0.5)
+                SaveToRow(folder: viewModel.mediaFolder) { viewModel.mediaOutputDir = $0 }
+                if !viewModel.offeredSubtitles.isEmpty {
+                    AddRow(icon: "captions.bubble", title: t("add.subtitles")) {
+                        Text(verbatim: viewModel.offeredSubtitles.map(languageName).joined(separator: ", "))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(viewModel.subtitles ? Theme.text : Theme.tertiary)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        rowSwitch(t("add.subtitles"), isOn: $viewModel.subtitles)
+                    }
+                }
+                // Only offered when the video actually has chapters — yt-dlp
+                // would simply produce nothing extra otherwise, which reads
+                // as the toggle being broken.
+                if info.chapterCount > 0 {
+                    AddRow(icon: "scissors", title: t("add.chapters")) {
+                        Text(t("home.splitChapters", ["count": String(info.chapterCount)])).foregroundStyle(Theme.text)
+                        Spacer(minLength: 8)
+                        rowSwitch(t("home.splitChapters", ["count": String(info.chapterCount)]), isOn: $viewModel.splitChapters)
                     }
                 }
             }
+            .card(radius: 14)
         }
-        .frame(height: min(CGFloat(formats.count) * 44 + 2, 320))
-        .background(Color.black.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
     }
 
-    private func formatRow(_ format: VideoFormat, icon: String, isEven: Bool) -> some View {
-        Button {
+    private func rowSwitch(_ name: String, isOn: Binding<Bool>) -> some View {
+        Toggle(name, isOn: isOn).toggleStyle(.switch).controlSize(.small).labelsHidden()
+    }
+
+    private func languageName(_ code: String) -> String {
+        let locale = Locale(identifier: LocalizationCenter.shared.locale.rawValue)
+        let name = locale.localizedString(forIdentifier: code) ?? code
+        return name.prefix(1).capitalized(with: locale) + name.dropFirst()
+    }
+
+    private func infoHeader(_ info: VideoInfo) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            ZStack {
+                Theme.accentSoft
+                Image(systemName: info.formats.contains(where: \.hasVideo) ? "play" : viewModel.selectsAudio ? "music.note" : "photo")
+                    .font(.system(size: 26))
+                    .foregroundStyle(Theme.accent)
+                if let thumbnail = info.thumbnail, let address = URL(string: thumbnail) {
+                    AsyncImage(url: address) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Color.clear
+                    }
+                }
+            }
+            .frame(width: 176, height: 99)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: info.title)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                Text(verbatim: [
+                    info.uploader, info.duration.flatMap { $0 > 0 ? TimeText.short(Int($0)) : nil }, viewModel.platform,
+                ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.tertiary)
+                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    Chip(text: t("add.formats", ["count": "\(info.formats.count)"]))
+                    if !info.subtitleLanguages.isEmpty {
+                        Chip(text: t("add.subtitleCount", ["count": "\(info.subtitleLanguages.count)"]))
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Every format the site has: the pictures from the largest, the sounds
+    /// from the best, then a photo post's files.
+    private func formatList(_ info: VideoInfo) -> some View {
+        let formats = info.formats.filter(\.hasVideo).sorted { ($0.height ?? 0) > ($1.height ?? 0) }
+            + info.formats.filter { $0.hasAudio && !$0.hasVideo }.sorted { ($0.tbr ?? 0) > ($1.tbr ?? 0) }
+            + info.formats.filter { !$0.hasVideo && !$0.hasAudio }.sorted { ($0.filesize ?? 0) > ($1.filesize ?? 0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            LazyVStack(spacing: 0) {
+                ForEach(formats) { format in
+                    formatRow(format)
+                        .overlay(alignment: .top) {
+                            if format.id != formats.first?.id { Rectangle().fill(Theme.line).frame(height: 1) }
+                        }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .card(radius: 14)
+            if formats.contains(where: { $0.hasVideo && !$0.hasAudio }) {
+                Text(t("home.noAudioHint")).font(.caption).foregroundStyle(Theme.tertiary)
+            }
+        }
+    }
+
+    private func formatRow(_ format: VideoFormat) -> some View {
+        let isSelected = format.id == viewModel.selectedFormatId
+        return Button {
             viewModel.selectedFormatId = format.id
         } label: {
             HStack(spacing: 14) {
-                radioIndicator(selected: format.id == viewModel.selectedFormatId)
-                Image(systemName: icon).foregroundStyle(.secondary).frame(width: 16)
-                Text(qualityLabel(format))
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 64, alignment: .leading)
-                Text(format.fps.map { "\(Int($0))fps" } ?? "—")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 56, alignment: .leading)
-                Text(codecLabel(format))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 90, alignment: .leading)
-                Text(format.hasAudio ? t("home.hasAudio") : t("home.noAudio"))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 90, alignment: .leading)
+                RadioMark(isSelected: isSelected)
+                Image(systemName: format.hasVideo ? "film" : format.hasAudio ? "music.note" : "photo").frame(width: 16)
+                Text(verbatim: qualityLabel(format))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Theme.text)
+                    .frame(width: 74, alignment: .leading)
+                Text(verbatim: format.fps.map { "\(Int($0.rounded())) fps" } ?? "—").frame(width: 56, alignment: .leading)
+                Text(verbatim: codecLabel(format)).frame(width: 130, alignment: .leading)
+                Text(verbatim: format.ext.uppercased()).frame(width: 52, alignment: .leading)
+                Text(format.hasAudio ? t("home.hasAudio") : t("home.noAudio")).frame(width: 90, alignment: .leading)
                 Spacer(minLength: 0)
-                Text(formatSize(format.filesize))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Text(verbatim: format.filesize.map { Figures.size($0) } ?? "—").monospacedDigit()
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 13)
+            .font(.system(size: 12.5))
+            .foregroundStyle(Theme.tertiary)
+            .lineLimit(1)
+            .padding(.horizontal, 16)
+            .frame(height: 36)
+            .background(isSelected ? Theme.accentSoft : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(isEven ? Color.clear : Color.white.opacity(0.03))
-    }
-
-    private func radioIndicator(selected: Bool) -> some View {
-        ZStack {
-            Circle()
-                .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.6), lineWidth: 1.5)
-                .frame(width: 14, height: 14)
-            if selected {
-                Circle().fill(Color.accentColor).frame(width: 7, height: 7)
-            }
-        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func qualityLabel(_ format: VideoFormat) -> String {
         if let height = format.height { return "\(height)p" }
-        if let tbr = format.tbr { return "\(Int(tbr))kbps" }
+        if let tbr = format.tbr { return "\(Int(tbr)) kbps" }
         return format.ext.uppercased()
     }
 
@@ -646,14 +665,14 @@ struct AddDownloadView: View {
                     if links.count > 3, let last = links.last { Text(verbatim: last) }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             }
         } else {
             Text(t("home.batchTooMany", ["max": "\(BatchPattern.maxLinks)"]))
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(Theme.warning)
         }
     }
 
@@ -666,16 +685,18 @@ struct AddDownloadView: View {
                 // gives it the same clearance the placeholder below already
                 // has, instead of only inset-ing the placeholder.
                 TextEditor(text: $viewModel.batchText)
+                    .scrollContentBackground(.hidden)
                     .padding(.top, 8)
                 if viewModel.batchText.isEmpty {
                     Text(t("home.batchPlaceholder"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                         .padding(.top, 8).padding(.leading, 5)
                         .allowsHitTesting(false)
                 }
             }
-            .frame(minHeight: 120)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+            .padding(.horizontal, 10)
+            .frame(minHeight: 140)
+            .card(radius: 14)
 
             batchPreview
 
@@ -695,21 +716,23 @@ struct AddDownloadView: View {
                         switch item.status {
                         case .pending: Circle().strokeBorder().frame(width: 10, height: 10)
                         case .working: ProgressView().controlSize(.small)
-                        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                        case .skipped: Image(systemName: "arrow.uturn.right.circle").foregroundStyle(.secondary)
-                        case .error: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                        case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good)
+                        case .skipped: Image(systemName: "arrow.uturn.right.circle").foregroundStyle(Theme.tertiary)
+                        case .error: Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.bad)
                         }
                         if item.status == .skipped {
                             // The note alone wouldn't say which link was left out.
                             Text(verbatim: item.url).lineLimit(1).truncationMode(.middle)
-                            Text(item.message ?? "").foregroundStyle(.secondary).lineLimit(1)
+                            Text(item.message ?? "").foregroundStyle(Theme.tertiary).lineLimit(1)
                         } else {
                             Text(item.message ?? item.url).lineLimit(1).truncationMode(.tail)
                         }
                     }
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 .frame(height: min(CGFloat(viewModel.batchItems.count) * 28 + 16, 280))
+                .card(radius: 14)
             }
         }
     }

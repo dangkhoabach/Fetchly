@@ -9,7 +9,7 @@ struct CreateTorrentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(t("createTorrent.title")).font(.headline)
+            Text(t("createTorrent.title")).font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.text)
             Form {
                 LabeledContent(t("createTorrent.source")) {
                     HStack {
@@ -24,7 +24,7 @@ struct CreateTorrentView: View {
                         .frame(height: 80)
                         .accessibilityLabel(t("createTorrent.trackers"))
                 }
-                Text(t("createTorrent.trackersHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("createTorrent.trackersHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 LabeledContent(t("createTorrent.webSeeds")) {
                     TextEditor(text: $viewModel.webSeedsText)
                         .font(.system(.callout, design: .monospaced))
@@ -48,29 +48,33 @@ struct CreateTorrentView: View {
                 }
             }
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.callout)
+                Text(errorMessage).foregroundStyle(Theme.bad).font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack {
                 Spacer()
                 if viewModel.creating {
-                    Button(t("siteGrab.stop")) { viewModel.stop() }
+                    Button(t("siteGrab.stop")) { viewModel.stop() }.quietButtonStyle()
                 } else {
                     Button(t("settings.cancel")) { dismiss() }
+                        .quietButtonStyle()
                         .keyboardShortcut(.cancelAction)
                 }
-                Button(t("createTorrent.create")) {
+                Button {
                     Task {
                         if await viewModel.create() { dismiss() }
                     }
-                }
+                } label: { MainButtonLabel(title: t("createTorrent.create")) }
+                .mainButtonStyle()
                 .keyboardShortcut(.defaultAction)
                 .disabled(viewModel.sourcePath.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.creating)
             }
         }
+        .controlSize(.large)
         .padding(20)
         .frame(width: 520)
+        .background(Theme.window)
         .onDisappear { viewModel.stop() }
     }
 

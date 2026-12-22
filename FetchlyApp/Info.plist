@@ -133,5 +133,18 @@
 	<string>hvmFdDbYmuPf983aZmLLmbqgOIUD8Cqna2g+iJinLLg=</string>
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.dangkhoabach.fetchly.queue-row</string>
+			<key>UTTypeDescription</key>
+			<string>Fetchly queue row</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.item</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

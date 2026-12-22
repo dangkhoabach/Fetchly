@@ -37,22 +37,26 @@ struct SettingsView: View {
         Form {
             Section(t("settings.section.output")) {
                 HStack {
-                    TextField(t("settings.outputDir"), text: $outputDir).disabled(true)
+                    LabeledContent(t("settings.outputDir")) {
+                        Text(verbatim: outputDir).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
+                    }
                     Button(t("settings.browse")) {
                         if let picked = OutputDirWarningView.pickOutputDir(current: outputDir) { outputDir = picked }
                     }
                 }
                 OutputDirWarningView()
-                Picker(t("settings.outputFormat"), selection: $outputFormat) {
+                RowPicker(t("settings.outputFormat"), selection: $outputFormat) {
                     Text("MP4").tag("mp4")
                     Text("MKV").tag("mkv")
                 }
                 Toggle(t("settings.spotlight"), isOn: $spotlightLibrary)
                     .onChange(of: spotlightLibrary) { _, _ in LibrarySpotlight.sync() }
-                Text(t("settings.spotlightHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.spotlightHint")).font(.caption).foregroundStyle(Theme.tertiary)
             }
 
             Section(t("settings.section.appearance")) {
+                // Its choices say what it is, and with a name beside them they
+                // don't fit the smallest window.
                 Picker(t("settings.theme"), selection: $theme) {
                     Text(t("settings.theme.light")).tag("light")
                     Text(t("settings.theme.dark")).tag("dark")
@@ -60,8 +64,9 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .fixedSize()
 
-                Picker(t("settings.language"), selection: Binding(
+                RowPicker(t("settings.language"), selection: Binding(
                     get: { LocalizationCenter.shared.locale },
                     set: { LocalizationCenter.shared.locale = $0 }
                 )) {
@@ -72,7 +77,7 @@ struct SettingsView: View {
             }
 
             Section(t("settings.section.downloads")) {
-                Picker(t("settings.maxConcurrent"), selection: $maxConcurrentDownloads) {
+                RowPicker(t("settings.maxConcurrent"), selection: $maxConcurrentDownloads) {
                     ForEach([1, 2, 3, 5, 10], id: \.self) { count in
                         Text("\(count)").tag(count)
                     }
@@ -83,45 +88,51 @@ struct SettingsView: View {
                 .onChange(of: maxConcurrentDownloads) { _, value in
                     Task { await AppServices.downloadManager.setMaxConcurrent(value) }
                 }
-                Text(t("settings.maxConcurrentHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.maxConcurrentHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 Toggle(t("settings.clipboardSuggestions"), isOn: $clipboardSuggestions)
-                Text(t("settings.clipboardSuggestionsHint")).font(.caption).foregroundStyle(.secondary)
-                Picker(t("settings.rateLimit"), selection: $rateLimitMBs) {
+                Text(t("settings.clipboardSuggestionsHint")).font(.caption).foregroundStyle(Theme.tertiary)
+                RowPicker(t("settings.rateLimit"), selection: $rateLimitMBs) {
                     Text(t("settings.rateLimit.unlimited")).tag(0)
                     ForEach([1, 2, 5, 10, 20, 50], id: \.self) { megabytes in
                         Text("\(megabytes) MB/s").tag(megabytes)
                     }
                 }
                 .onChange(of: rateLimitMBs) { _, _ in QueuePolicyController.shared.evaluate() }
-                Text(t("settings.rateLimitHint")).font(.caption).foregroundStyle(.secondary)
-                Picker(t("settings.connections"), selection: $httpConnections) {
+                Text(t("settings.rateLimitHint")).font(.caption).foregroundStyle(Theme.tertiary)
+                RowPicker(t("settings.connections"), selection: $httpConnections) {
                     Text(t("settings.connections.automatic")).tag(0)
                     ForEach([1, 2, 3, 4, 6, 8, 12, 16], id: \.self) { Text("\($0)").tag($0) }
                 }
                 .onChange(of: httpConnections) { _, _ in
                     Task { await AppServices.downloadManager.setHTTPConnections(AppSettings.httpConnections()) }
                 }
-                Picker(t("settings.perHostConnections"), selection: $perHostConnections) {
+                RowPicker(t("settings.perHostConnections"), selection: $perHostConnections) {
                     ForEach([1, 2, 4, 6, 8, 12, 16], id: \.self) { Text("\($0)").tag($0) }
                 }
                 .onChange(of: perHostConnections) { _, value in
                     Task { await AppServices.downloadManager.setPerHostConnections(value) }
                 }
-                Text(t("settings.connectionsHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.connectionsHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 Toggle(t("settings.resumeOnLaunch"), isOn: $resumeOnLaunch)
                 Toggle(t("settings.preventSleep"), isOn: $preventSleep)
                     .onChange(of: preventSleep) { _, _ in DownloadListStore.shared.updateSleepActivity() }
                 Toggle(t("settings.embedMetadata"), isOn: $embedMetadata)
-                Text(t("settings.embedMetadataHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.embedMetadataHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 // Only has an effect with embedding on — that's what pulls
                 // subtitles in to begin with.
-                TextField(t("settings.subtitleLanguages"), text: $subtitleLanguages)
-                    .disabled(!embedMetadata)
-                Text(t("settings.subtitleLanguagesHint")).font(.caption).foregroundStyle(.secondary)
+                LabeledContent(t("settings.subtitleLanguages")) {
+                    TextField(t("settings.subtitleLanguages"), text: $subtitleLanguages)
+                        .labelsHidden()
+                        .accessibilityLabel(t("settings.subtitleLanguages"))
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 200)
+                }
+                .disabled(!embedMetadata)
+                Text(t("settings.subtitleLanguagesHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 // An exported file wins over the browser picker (yt-dlp
                 // refuses both at once), so the picker is disabled rather
                 // than left looking as though it still applies.
-                Picker(t("settings.cookiesBrowser"), selection: $cookiesBrowser) {
+                RowPicker(t("settings.cookiesBrowser"), selection: $cookiesBrowser) {
                     Text(t("settings.cookiesBrowser.none")).tag("none")
                     Text(t("settings.cookiesBrowser.safari")).tag("safari")
                     Text(t("settings.cookiesBrowser.chrome")).tag("chrome")
@@ -130,13 +141,13 @@ struct SettingsView: View {
                     Text(t("settings.cookiesBrowser.brave")).tag("brave")
                 }
                 .disabled(!cookiesFile.isEmpty)
-                Text(t("settings.cookiesBrowserHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.cookiesBrowserHint")).font(.caption).foregroundStyle(Theme.tertiary)
 
                 HStack {
                     Text(t("settings.cookiesFile"))
                     Spacer()
                     Text(cookiesFile.isEmpty ? t("settings.cookiesFile.none") : (cookiesFile as NSString).lastPathComponent)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Button(t("settings.cookiesFile.choose")) { browseCookiesFile() }
@@ -149,9 +160,9 @@ struct SettingsView: View {
                 // ignoring it (which is what AppSettings does) would look
                 // like the setting simply stopped working.
                 if !cookiesFile.isEmpty, !FileManager.default.fileExists(atPath: cookiesFile) {
-                    Text(t("settings.cookiesFileMissing")).font(.caption).foregroundStyle(.orange)
+                    Text(t("settings.cookiesFileMissing")).font(.caption).foregroundStyle(Theme.warning)
                 } else {
-                    Text(t("settings.cookiesFileHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.cookiesFileHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 }
             }
 
@@ -173,7 +184,7 @@ struct SettingsView: View {
                     }
                 }
                 if let ytdlpUpdateMessage {
-                    Text(ytdlpUpdateMessage).font(.caption).foregroundStyle(.secondary)
+                    Text(ytdlpUpdateMessage).font(.caption).foregroundStyle(Theme.tertiary)
                 }
             }
 
@@ -185,7 +196,7 @@ struct SettingsView: View {
                         AppUpdater.automaticallyChecksForUpdates = $0
                     }
                 ))
-                Text(t("settings.autoUpdateChecksHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.autoUpdateChecksHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 HStack {
                     Spacer()
                     Button(t("settings.checkAppUpdateNow")) { AppUpdater.checkForUpdates() }
@@ -203,11 +214,14 @@ struct SettingsView: View {
                             )
                         }
                     }
-                Text(t("settings.notificationsHint")).font(.caption).foregroundStyle(.secondary)
-                Button(t("settings.openSettings")) { NotificationManager.openSystemNotificationSettings() }
+                Text(t("settings.notificationsHint")).font(.caption).foregroundStyle(Theme.tertiary)
+                HStack {
+                    Spacer()
+                    Button(t("settings.openSettings")) { NotificationManager.openSystemNotificationSettings() }
+                }
             }
         }
-        .formStyle(.grouped)
+        .cardForm()
         .onAppear {
             if outputDir.isEmpty { outputDir = AppSettings.ensureOutputDir() }
             // Sparkle's first-launch prompt can change this after the view was built.

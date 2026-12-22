@@ -204,6 +204,9 @@ public actor YtdlpEngine: DownloadEngine {
                 args.append("--audio-format")
                 args.append("best")
             }
+        }
+
+        if request.embedSubtitles ?? request.embedMetadata {
             args.append("--sub-langs")
             args.append(request.subtitleLanguages)
             args.append("--embed-subs")

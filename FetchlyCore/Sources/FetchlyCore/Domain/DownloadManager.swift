@@ -20,9 +20,10 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
     public var cookiesFile: String?
     /// A yt-dlp rate string such as "5M"; `nil` means no cap.
     public var rateLimit: String?
-    /// Comma-separated languages for `--sub-langs`. Only consulted when
-    /// `embedMetadata` is on, which is what pulls subtitles in at all.
+    /// Comma-separated languages for `--sub-langs`, when subtitles are wanted.
     public var subtitleLanguages: String
+    /// Puts subtitles in the video; nil does as `embedMetadata` says.
+    public var embedSubtitles: Bool?
     /// Writes one extra file per chapter alongside the full video.
     public var splitChapters: Bool
     /// File downloads: the name to save under; nil lets the server's answer
@@ -49,7 +50,7 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
     public init(
         url: String, title: String, formatSelector: String, outputDir: String, outputFormat: String,
         embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil,
-        rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
+        rateLimit: String? = nil, subtitleLanguages: String = "en,vi", embedSubtitles: Bool? = nil,
         cookiesFile: String? = nil, splitChapters: Bool = false,
         fileName: String? = nil, headers: [String: String]? = nil, connections: Int? = nil, referrer: String? = nil,
         checksum: String? = nil, filePriorities: [UInt8]? = nil, sequential: Bool? = nil, mirrors: [String]? = nil
@@ -72,6 +73,7 @@ public struct StartDownloadRequest: Codable, Sendable, Equatable {
         self.cookiesBrowser = cookiesBrowser
         self.rateLimit = rateLimit
         self.subtitleLanguages = subtitleLanguages
+        self.embedSubtitles = embedSubtitles
         self.cookiesFile = cookiesFile
         self.splitChapters = splitChapters
     }

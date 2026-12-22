@@ -50,10 +50,23 @@ extension DownloadRepository {
         try progress(id: id)?.written
     }
 
-    func progress(id: Int64) throws -> (written: Int64?, total: Int64?)? {
+    public func progress(id: Int64) throws -> (written: Int64?, total: Int64?)? {
         try dbQueue.read { db in
             try Row.fetchOne(db, sql: "SELECT downloaded_bytes, total_bytes FROM downloads WHERE id = ?", arguments: [id])
                 .map { ($0["downloaded_bytes"], $0["total_bytes"]) }
         }
+    }
+
+    /// How far a paused download got, as the running one showed it: a file's
+    /// segments when they are stored, or only its bytes. Nil when nothing is.
+    public func pausedSnapshot(id: Int64) throws -> TransferSnapshot? {
+        if let state = try loadHTTPState(id: id, part: 0), try partPaths(id: id).count == 1 {
+            return TransferSnapshot(
+                downloadedBytes: state.segments.map(\.written).reduce(0, +), totalBytes: state.total, connections: 0,
+                segments: state.segments
+            )
+        }
+        guard let progress = try progress(id: id), let written = progress.written else { return nil }
+        return TransferSnapshot(downloadedBytes: written, totalBytes: progress.total, connections: 0)
     }
 }

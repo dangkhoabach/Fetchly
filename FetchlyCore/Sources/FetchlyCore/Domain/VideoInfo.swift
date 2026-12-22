@@ -7,8 +7,28 @@ struct YtDlpInfo: Decodable {
     let title: String
     let thumbnail: String?
     let duration: Double?
+    let uploader: String?
     let formats: [YtDlpFormat]?
     let chapters: YtDlpChapterList?
+    let subtitles: YtDlpSubtitleList?
+}
+
+/// Only the languages, for the same reason as `YtDlpChapterList` below.
+struct YtDlpSubtitleList: Decodable {
+    let languages: [String]
+
+    private struct Language: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    init(from decoder: Decoder) throws {
+        let keys = (try? decoder.container(keyedBy: Language.self))?.allKeys ?? []
+        // The chat of a live stream is listed as a language.
+        self.languages = keys.map(\.stringValue).filter { $0 != "live_chat" }.sorted()
+    }
 }
 
 /// Only how many chapters there are is ever used, so this reads the array's
@@ -90,17 +110,23 @@ public struct VideoInfo: Sendable, Equatable {
     public let title: String
     public let thumbnail: String?
     public let duration: Double?
+    /// The channel or person, when the site names one.
+    public let uploader: String?
     public let formats: [VideoFormat]
     /// Drives whether splitting by chapter is offered at all — asking for it
     /// on a video with none produces no extra files.
     public let chapterCount: Int
+    /// Codes of the subtitles people wrote; not the automatic ones.
+    public let subtitleLanguages: [String]
 
     init(_ info: YtDlpInfo) {
         self.id = info.id
         self.title = info.title
         self.thumbnail = info.thumbnail
         self.duration = info.duration
+        self.uploader = info.uploader
         self.formats = (info.formats ?? []).map(VideoFormat.init)
         self.chapterCount = info.chapters?.count ?? 0
+        self.subtitleLanguages = info.subtitles?.languages ?? []
     }
 }

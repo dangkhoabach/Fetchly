@@ -37,6 +37,27 @@ struct ActivityTests {
         }
     }
 
+    @Test func aPausedDownloadStillTellsHowFarItGot() async throws {
+        let size = 3 << 20
+        let server = try TestHTTPServer(body: TestHTTPServer.content(size: size), behavior: .init(bytesPerSecond: 2 << 20))
+        defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
+        let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
+        let manager = manager(repo)
+
+        let id = try await manager.start(request(server.url, name: "paused.bin"), kind: .http)
+        try await Task.sleep(for: .milliseconds(500))
+        await manager.pause(downloadId: id)
+        try await waitFor(repo, id, .paused)
+
+        let snapshot = try #require(try repo.pausedSnapshot(id: id))
+        #expect(snapshot.totalBytes == Int64(size))
+        #expect(snapshot.connections == 0)
+        #expect(!snapshot.segments.isEmpty)
+        #expect(snapshot.downloadedBytes == snapshot.segments.map(\.written).reduce(0, +))
+        #expect(snapshot.downloadedBytes ?? 0 > 0)
+        #expect(try repo.pausedSnapshot(id: id + 1) == nil)
+    }
+
     @Test func theLogFollowsWhatHappened() async throws {
         let server = try TestHTTPServer(body: TestHTTPServer.content(size: 3 << 20), behavior: .init(bytesPerSecond: 2 << 20))
         defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }

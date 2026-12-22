@@ -58,8 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return LibrarySpotlight.open(identifier: identifier)
     }
 
-    /// ⌘V in the main window outside a text field pastes the links on the
-    /// clipboard into the Add sheet, wherever the window is.
+    /// ⌘V in the main window outside a text field, or in the menu bar panel,
+    /// pastes the links on the clipboard into the Add sheet.
     private func pasteLinksAnywhere() {
         // Key events arrive on the main thread.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
@@ -68,8 +68,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             else { return event }
             let windowNumber = event.windowNumber
             let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let window = NSApp.window(withWindowNumber: windowNumber),
-                      !WindowPresenter.mainWindows(in: [window]).isEmpty, !(window.firstResponder is NSText)
+                guard let window = NSApp.window(withWindowNumber: windowNumber) else { return false }
+                if window is MenuBarPanel {
+                    StatusBarController.shared.pasteLinks()
+                    return true
+                }
+                guard !WindowPresenter.mainWindows(in: [window]).isEmpty, !(window.firstResponder is NSText)
                 else { return false }
                 let links = LinkInbox.links(on: .general)
                 guard !links.isEmpty else { return false }

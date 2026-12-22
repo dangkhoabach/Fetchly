@@ -32,13 +32,13 @@ struct CategoriesSection: View {
                     Spacer()
                     Text(summary(settings))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Button(t("settings.edit")) { editing = category }
                 }
             }
-            Text(t("settings.categoriesHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.categoriesHint")).font(.caption).foregroundStyle(Theme.tertiary)
         } header: {
             Text(t("settings.section.categories"))
         }
@@ -76,14 +76,14 @@ private struct CategoryEditor: View {
                 Section {
                     TextField(t("settings.category.extensions"), text: $extensions, prompt: Text("mp4, mkv, webm"))
                     TextField(t("settings.category.hosts"), text: $hosts, prompt: Text("example.com"))
-                    Text(t("settings.category.hostsHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.category.hostsHint")).font(.caption).foregroundStyle(Theme.tertiary)
                     LabeledContent(t("settings.category.folder")) {
                         HStack {
                             Text(verbatim: settings.folder.map { ($0 as NSString).abbreviatingWithTildeInPath }
                                 ?? t("settings.category.defaultFolder"))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.tertiary)
                             Button(t("settings.browse")) {
                                 if let picked = OutputDirWarningView.pickOutputDir(current: settings.folder ?? AppSettings.ensureOutputDir()) {
                                     settings.folder = picked
@@ -111,10 +111,10 @@ private struct CategoryEditor: View {
                     ), prompt: Text(t("settings.category.shortcutPrompt")))
                     Toggle(t("settings.category.reveal"), isOn: $settings.actions.reveal)
                     Toggle(t("settings.category.open"), isOn: $settings.actions.open)
-                    Text(t("settings.category.afterDownloadHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.category.afterDownloadHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 }
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red)
+                    Text(errorMessage).foregroundStyle(Theme.bad)
                 }
             }
             .formStyle(.grouped)
@@ -172,7 +172,7 @@ struct ServerRulesSection: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: rule.host)
-                        Text(summary(rule)).font(.caption).foregroundStyle(.secondary)
+                        Text(summary(rule)).font(.caption).foregroundStyle(Theme.tertiary)
                     }
                     Spacer()
                     Button(t("settings.edit")) { editing = rule }
@@ -182,7 +182,7 @@ struct ServerRulesSection: View {
                 }
             }
             HStack {
-                Text(t("settings.serversHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.serversHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 Spacer()
                 Button(t("settings.server.add")) { editing = HostRule(host: "") }
             }
@@ -223,7 +223,7 @@ private struct HostRuleEditor: View {
                 Section {
                     TextField(t("settings.server.host"), text: $rule.host, prompt: Text("files.example.com"))
                         .disabled(!isNew)
-                    Text(t("settings.server.hostHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.server.hostHint")).font(.caption).foregroundStyle(Theme.tertiary)
                     Picker(t("settings.perHostConnections"), selection: $rule.maxConnections) {
                         Text(t("settings.server.default")).tag(Int?.none)
                         ForEach([1, 2, 4, 6, 8, 12, 16], id: \.self) { Text("\($0)").tag(Int?.some($0)) }
@@ -239,7 +239,7 @@ private struct HostRuleEditor: View {
                     TextEditor(text: $headers)
                         .font(.body.monospaced())
                         .frame(minHeight: 70)
-                    Text(t("settings.server.headersHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.server.headersHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 }
                 Section(t("settings.server.signIn")) {
                     if let savedUser {
@@ -255,10 +255,10 @@ private struct HostRuleEditor: View {
                     }
                     TextField(t("auth.user"), text: $user)
                     SecureField(t("auth.password"), text: $password)
-                    Text(t("settings.server.signInHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.server.signInHint")).font(.caption).foregroundStyle(Theme.tertiary)
                 }
                 if let errorMessage {
-                    Text(errorMessage).foregroundStyle(.red)
+                    Text(errorMessage).foregroundStyle(Theme.bad)
                 }
             }
             .formStyle(.grouped)

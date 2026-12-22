@@ -2,277 +2,317 @@ import AppKit
 import FetchlyCore
 import SwiftUI
 
-/// One download in the transfer list, in any state: what it is and its
-/// buttons on top, then how far it got, or how it ended, under them.
-struct TransferRow: View {
-    let download: Download
+/// What the page does with a row beyond the download itself.
+struct TransferRowActions {
     /// Opens the file in Quick Look.
-    let quickLook: (URL) -> Void
+    var quickLook: (URL) -> Void
     /// Asks before the row goes.
-    let askDelete: () -> Void
+    var askDelete: () -> Void
+}
+
+/// A download that started: what it is, how fast and how long still, and its
+/// file as a grid of blocks. The figures change four times a second, so they
+/// are views of their own: the card around them, with its menu, stays.
+struct TransferCard: View {
+    let download: Download
+    let isSelected: Bool
+    let actions: TransferRowActions
 
     private var viewModel: TransfersViewModel { .shared }
-    private var eventCenter: DownloadEventCenter { DownloadEventCenter.shared }
     private var id: Int64 { download.id ?? -1 }
-    private var snapshot: TransferSnapshot? { viewModel.snapshots[id] }
-    private var progress: DownloadProgress? { snapshot?.progress ?? eventCenter.progressById[id] }
-    private var torrent: TorrentStatus? { viewModel.torrents[id] }
-    private var isSeeding: Bool { viewModel.isSeeding(download) }
-    private var title: String { download.title.isEmpty ? download.url : download.title }
-
-    private var fileURL: URL? { download.finishedFile }
+    private var isPaused: Bool { download.status == .paused }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            icon
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 10) {
-                    Text(verbatim: title).font(.body.weight(.medium)).lineLimit(1)
-                    Spacer(minLength: 8)
-                    buttons
+        VStack(spacing: 12) {
+            HStack(spacing: 14) {
+                IconTile(systemImage: OrganizationStore.shared.rules.category(of: download).systemImage, lit: !isPaused)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: download.shownTitle)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(Theme.text)
+                    TransferDetails(download: download)
                 }
-                status
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                TransferSpeed(download: download)
+                buttons
+            }
+            TransferGrid(download: download)
+        }
+        .padding(EdgeInsets(top: 14, leading: 16, bottom: 15, trailing: 14))
+        .card(selected: isSelected)
+        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .contextMenu { TransferMenu(download: download, actions: actions) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(download.shownTitle)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 0) {
+            if isPaused {
+                IconButton(t("queue.startNow"), "bolt") { Task { await viewModel.startNow(id) } }
+            }
+            // Nothing to pause in a finishing download: it only merges what
+            // it already has.
+            if download.status != .finishing {
+                IconButton(isPaused ? t("queue.resume") : t("queue.pause"), isPaused ? "play.fill" : "pause.fill") {
+                    Task { await TransfersViewModel.togglePause(download) }
+                }
+            }
+            IconButton(t("queue.cancel"), "xmark") { Task { await viewModel.cancel(id) } }
+        }
+    }
+}
+
+/// What is known now of a download that started, for the card's figures.
+@MainActor
+struct LiveTransfer {
+    let download: Download
+    private let id: Int64
+    let isPaused: Bool
+
+    init(_ download: Download) {
+        self.download = download
+        id = download.id ?? -1
+        isPaused = download.status == .paused
+    }
+
+    private var viewModel: TransfersViewModel { .shared }
+    var snapshot: TransferSnapshot? { isPaused ? viewModel.pausedSnapshots[id] : viewModel.snapshots[id] }
+    var progress: DownloadProgress? {
+        download.status == .downloading ? snapshot?.progress ?? DownloadEventCenter.shared.progressById[id] : nil
+    }
+
+    /// The line under the name: how much is in, connections or peers.
+    var facts: [String] {
+        if download.status == .finishing { return [t("queue.finishing")] }
+        if isPaused { return [t("queue.paused")] + [amount].compactMap { $0 } }
+        let torrent = viewModel.torrents[id]
+        if let torrent, torrent.state == .checking || torrent.state == .metadata {
+            return [t(torrent.state == .checking ? "queue.torrentChecking" : "queue.torrentMetadata")]
+        }
+        var facts = [amount ?? progress?.percent.trimmingCharacters(in: .whitespaces) ?? "0%"]
+        if let torrent {
+            facts.append(t("queue.peers", ["peers": "\(torrent.peers)", "seeds": "\(torrent.seeds)"]))
+            if torrent.uploadRate > 0 {
+                facts.append(t("queue.uploadSpeed", ["speed": Figures.speed(Double(torrent.uploadRate))]))
+            }
+        } else if let connections = snapshot?.connections, connections > 1 {
+            facts.append(t("queue.connections", ["count": "\(connections)"]))
+        } else if snapshot?.connections == 0, snapshot?.downloadedBytes != nil {
+            // Every connection to this server is taken by other downloads.
+            facts.append(t("queue.waitingForServer"))
+        }
+        if download.kind == .media, download.formatSelector.contains("+") { facts.append(t("queue.mergedAtEnd")) }
+        return facts
+    }
+
+    /// "412 MB of 1.09 GB"; nil while no bytes are known.
+    private var amount: String? {
+        guard let written = snapshot?.downloadedBytes else { return nil }
+        guard let total = snapshot?.totalBytes, total > 0 else { return Figures.size(written) }
+        return t("queue.bytesOf", ["done": Figures.size(min(written, total)), "total": Figures.size(total)])
+    }
+
+    /// How much is in, from 0 to 1; nil while the size is not known.
+    var fraction: Double? {
+        if let snapshot, let total = snapshot.totalBytes, total > 0 {
+            return min(1, Double(snapshot.downloadedBytes ?? 0) / Double(total))
+        }
+        return snapshot?.downloadedBytes != nil ? nil : (progress?.percentValue ?? 0) / 100
+    }
+
+    /// What the grid can show of this download, the most detailed first.
+    var fill: BlockGrid.Fill {
+        if download.status == .finishing { return .unknown(complete: true) }
+        if let pieces = viewModel.pieces[id], !pieces.isEmpty {
+            return .pieces(pieces, before: isPaused ? [] : viewModel.earlierPieces[id] ?? [])
+        }
+        if let snapshot, let total = snapshot.totalBytes, total > 0, !snapshot.segments.isEmpty {
+            return .segments(snapshot.segments, total: total, active: snapshot.writingSegments)
+        }
+        guard let fraction else {
+            // Bytes without a size: the server didn't say how big.
+            return isPaused ? .fraction(0, live: false) : .unknown(complete: false)
+        }
+        return .fraction(fraction, live: progress?.bytesPerSecond ?? 0 > 0)
+    }
+
+    var spoken: String {
+        var parts = [fraction.map { "\(Int($0 * 100))%" }].compactMap { $0 } + facts
+        if let speed = progress?.bytesPerSecond { parts.append(Figures.speed(speed)) }
+        if let seconds = progress?.secondsLeft { parts.append(t("queue.eta", ["eta": TimeText.short(seconds)])) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The line under the name, with a warning for a file that would start over
+/// after a pause.
+private struct TransferDetails: View {
+    let download: Download
+
+    var body: some View {
+        let live = LiveTransfer(download)
+        HStack(spacing: 10) {
+            Text(verbatim: live.facts.joined(separator: " · "))
+            if !live.isPaused, live.snapshot?.canResume == false {
+                Label(t("queue.cantResume"), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Theme.warning)
+                    .help(t("queue.cantResume"))
             }
         }
-        .padding(.vertical, 6)
-        .contextMenu { menuItems }
+        .font(.system(size: 12.5))
+        .foregroundStyle(Theme.tertiary)
+        .monospacedDigit()
+    }
+}
+
+private struct TransferSpeed: View {
+    let download: Download
+
+    var body: some View {
+        let progress = LiveTransfer(download).progress
+        VStack(alignment: .trailing, spacing: 1) {
+            if let speed = progress?.bytesPerSecond {
+                Text(verbatim: Figures.speed(speed)).font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
+            }
+            if let seconds = progress?.secondsLeft {
+                Text(verbatim: TimeText.short(seconds)).font(.system(size: 12)).foregroundStyle(Theme.tertiary)
+            }
+        }
+        .monospacedDigit()
+        .fixedSize()
+    }
+}
+
+/// The file. VoiceOver reads it as a progress bar, with the row's name and
+/// everything the lines above it show.
+struct TransferGrid: View {
+    let download: Download
+    /// One row of smaller blocks, as in the menu bar panel.
+    var isSmall = false
+
+    var body: some View {
+        let live = LiveTransfer(download)
+        BlockGrid(fill: live.fill, rows: isSmall ? 1 : 2, blockSize: isSmall ? CGSize(width: 6.5, height: 8) : BlockGrid.blockSize)
+            .accessibilityRepresentation {
+                Group {
+                    if let fraction = live.fraction { ProgressView(value: fraction) } else { ProgressView() }
+                }
+                .accessibilityLabel(download.shownTitle)
+                .accessibilityValue(live.spoken)
+            }
+    }
+}
+
+/// A download on one line, in a card with others like it: waiting, seeding,
+/// failed or canceled.
+struct TransferLine: View {
+    let download: Download
+    /// What the queue starts before this one; nil for the first, and for a
+    /// row that doesn't wait.
+    var startsAfter: Download?
+    let isSelected: Bool
+    let actions: TransferRowActions
+    static let height: CGFloat = 38
+
+    private var viewModel: TransfersViewModel { .shared }
+    private var id: Int64 { download.id ?? -1 }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(download.status == .error ? Theme.bad : Theme.tertiary)
+                .frame(width: 18)
+                .accessibilityHidden(true)
+            Text(verbatim: download.shownTitle)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .layoutPriority(1)
+            Text(verbatim: detail)
+                .font(.system(size: 12.5))
+                .foregroundStyle(download.status == .error ? Theme.bad : Theme.tertiary)
+                .monospacedDigit()
+                .help(detail)
+            Spacer(minLength: 0)
+            buttons
+        }
+        .lineLimit(1)
+        .padding(.leading, 18)
+        .padding(.trailing, 12)
+        .frame(height: Self.height)
+        .background(isSelected ? Theme.accentSoft : .clear)
+        .contentShape(Rectangle())
+        .contextMenu { TransferMenu(download: download, actions: actions) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(download.shownTitle + ", " + detail)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var icon: some View {
-        let symbol = isSeeding ? "arrow.up" : OrganizationStore.shared.rules.category(of: download).systemImage
-        let lit = isSeeding || download.status == .downloading || download.status == .finishing
-        return Image(systemName: symbol)
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(lit ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-            .frame(width: 30, height: 30)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
-            .accessibilityHidden(true)
+    private var symbol: String {
+        switch download.status {
+        case .queued: "clock"
+        case .error: "exclamationmark.triangle"
+        case .canceled: "xmark.circle"
+        default: "arrow.up"
+        }
     }
 
-    // MARK: The line under the name
-
-    @ViewBuilder
-    private var status: some View {
+    private var detail: String {
         switch download.status {
         case .queued:
-            // A determinate 0% bar would read as "started but stuck".
-            caption(t("queue.waiting"))
-        case .paused:
-            // The download continues from its data on Resume.
-            caption(t("queue.paused"))
-        case .finishing:
-            SegmentBar(fill: .unknown)
-            caption(t("queue.finishing"))
-        case .downloading:
-            progressBar
-            details
-        case .completed:
-            if isSeeding {
-                seedingDetails
-            } else {
-                caption(ended)
-            }
+            return startsAfter.map { t("queue.after", ["title": $0.shownTitle]) } ?? t("queue.first")
         case .error:
             let message = download.errorMessage ?? t("library.status.error")
             // Core writes a language-neutral marker for the "interrupted by a
             // crash/quit" case; everything else is the engine's own text.
-            let shown = message == DownloadRepository.interruptedErrorMessage ? t("library.status.interruptedHint") : message
-            Text(verbatim: shown).font(.caption).foregroundStyle(.red).lineLimit(1).help(shown)
+            return message == DownloadRepository.interruptedErrorMessage ? t("library.status.interruptedHint") : failureText(message)
         case .canceled:
-            caption(t("library.status.canceled") + " · " + ended)
+            return t("library.status.canceled") + " · " + download.endedText
+        default:
+            guard let torrent = viewModel.torrents[id] else { return t("queue.seeding") }
+            return [
+                t("queue.uploadSpeed", ["speed": Figures.speed(Double(torrent.uploadRate))]),
+                t("queue.ratio", ["ratio": torrent.ratioText]),
+                t("queue.peers", ["peers": "\(torrent.peers)", "seeds": "\(torrent.seeds)"]),
+            ].joined(separator: " · ")
         }
     }
-
-    /// When it ended and what kind of file it is.
-    private var ended: String {
-        let date = (download.completedAt ?? download.createdAt).formatted(date: .abbreviated, time: .shortened)
-        return [date, OrganizationStore.shared.rules.category(of: download).label].joined(separator: " · ")
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(verbatim: text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-    }
-
-    private var progressBar: some View {
-        SegmentBar(fill: barFill)
-            // VoiceOver reads the bar as a progress bar, with the row's name
-            // and everything the line under it shows.
-            .accessibilityRepresentation {
-                Group {
-                    if let fraction = barFraction {
-                        ProgressView(value: fraction)
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .accessibilityLabel(title)
-                .accessibilityValue(spokenProgress)
-            }
-    }
-
-    /// How much is in, from 0 to 1; nil while the size is not known.
-    private var barFraction: Double? {
-        if let snapshot, let total = snapshot.totalBytes, total > 0 {
-            return min(1, Double(snapshot.downloadedBytes ?? 0) / Double(total))
-        }
-        return snapshot?.downloadedBytes != nil ? nil : percent / 100
-    }
-
-    /// What the bar can show of this download, the most detailed first.
-    private var barFill: SegmentBar.Fill {
-        if let pieces = viewModel.pieces[id], !pieces.isEmpty {
-            return .pieces(pieces)
-        }
-        if let snapshot, let total = snapshot.totalBytes, total > 0 {
-            return snapshot.segments.isEmpty
-                ? .fraction(Double(snapshot.downloadedBytes ?? 0) / Double(total))
-                : .segments(snapshot.segments, total: total)
-        }
-        if snapshot?.downloadedBytes != nil {
-            // Bytes without a size: the server didn't say how big.
-            return .unknown
-        }
-        return .fraction(percent / 100)
-    }
-
-    private var percent: Double { progress?.percentValue ?? 0 }
-
-    /// In the same units as the speed beside it.
-    private static func bytes(_ count: Int64) -> String {
-        DownloadProgress.formatBytes(Double(count))
-    }
-
-    private var spokenProgress: String {
-        var parts: [String] = []
-        if let written = snapshot?.downloadedBytes, let total = snapshot?.totalBytes, total > 0 {
-            parts.append("\(Int(Double(min(written, total)) / Double(total) * 100))%")
-            parts.append(t("queue.bytesOf", ["done": Self.bytes(written), "total": Self.bytes(total)]))
-        } else if let written = snapshot?.downloadedBytes {
-            parts.append(Self.bytes(written))
-        } else {
-            parts.append("\(Int(percent))%")
-        }
-        if let speed = progress?.speed.trimmingCharacters(in: .whitespaces), !speed.isEmpty { parts.append(speed) }
-        if let eta = progress?.eta.trimmingCharacters(in: .whitespaces), !eta.isEmpty {
-            parts.append(t("queue.eta", ["eta": eta]))
-        }
-        return parts.joined(separator: ", ")
-    }
-
-    /// Bytes or percent, speed, connections, a warning for a file that would
-    /// start over after a pause, and time left. A torrent shows its peers and
-    /// upload speed instead of connections.
-    private var details: some View {
-        HStack(spacing: 12) {
-            if let torrent, torrent.state == .checking || torrent.state == .metadata {
-                Text(t(torrent.state == .checking ? "queue.torrentChecking" : "queue.torrentMetadata"))
-            } else if let written = snapshot?.downloadedBytes {
-                if let total = snapshot?.totalBytes, total > 0 {
-                    Text(t("queue.bytesOf", ["done": Self.bytes(written), "total": Self.bytes(total)]))
-                } else {
-                    Text(Self.bytes(written))
-                }
-            } else {
-                Text(progress?.percent.trimmingCharacters(in: .whitespaces) ?? "0%")
-            }
-            if let speed = progress?.speed.trimmingCharacters(in: .whitespaces), !speed.isEmpty {
-                Text(speed)
-            }
-            if let torrent {
-                if torrent.uploadRate > 0 {
-                    Text(t("queue.uploadSpeed", ["speed": DownloadProgress.formatBytes(Double(torrent.uploadRate)) + "/s"]))
-                }
-                Text(t("queue.peers", ["peers": "\(torrent.peers)", "seeds": "\(torrent.seeds)"]))
-            } else if let connections = snapshot?.connections, connections > 1 {
-                Text(t("queue.connections", ["count": "\(connections)"]))
-            } else if snapshot?.connections == 0, snapshot?.downloadedBytes != nil {
-                // Every connection to this server is taken by other downloads.
-                Text(t("queue.waitingForServer"))
-            }
-            // On this line, not under it: the list doesn't grow a row that
-            // is already shown, and this is known only once the server answers.
-            if snapshot?.canResume == false {
-                Label(t("queue.cantResume"), systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                    .lineLimit(1)
-                    .help(t("queue.cantResume"))
-            }
-            Spacer()
-            if let eta = progress?.eta.trimmingCharacters(in: .whitespaces), !eta.isEmpty {
-                Text(t("queue.eta", ["eta": eta]))
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .monospacedDigit()
-        // One line at any width: the list doesn't grow a row it shows.
-        .lineLimit(1)
-    }
-
-    /// A finished torrent still sharing: how much it sent.
-    private var seedingDetails: some View {
-        HStack(spacing: 12) {
-            if let torrent {
-                Text(t("queue.uploadSpeed", ["speed": DownloadProgress.formatBytes(Double(torrent.uploadRate)) + "/s"]))
-                Text(t("queue.ratio", ["ratio": torrent.ratioText]))
-                Text(t("queue.peers", ["peers": "\(torrent.peers)", "seeds": "\(torrent.seeds)"]))
-            } else {
-                Text(t("queue.seeding"))
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .monospacedDigit()
-        // One line at any width: the list doesn't grow a row it shows.
-        .lineLimit(1)
-    }
-
-    // MARK: Buttons and menu
 
     private var buttons: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 6) {
             switch download.status {
-            case .queued, .paused, .downloading, .finishing:
-                if download.status == .queued || download.status == .paused {
-                    button(t("queue.startNow"), "bolt.fill") { Task { await viewModel.startNow(id) } }
-                }
-                // Nothing to pause in a finishing download: it only merges
-                // what it already has.
-                if download.status != .finishing {
-                    let isPaused = download.status == .paused
-                    button(isPaused ? t("queue.resume") : t("queue.pause"), isPaused ? "play.fill" : "pause.fill") {
-                        Task { await TransfersViewModel.togglePause(download) }
-                    }
-                }
-                button(t("queue.cancel"), "xmark") { Task { await viewModel.cancel(id) } }
-            case .completed:
-                if isSeeding {
-                    button(t("queue.stopSeeding"), "stop.fill") { Task { await viewModel.stopSeeding(id) } }
-                }
-                if let url = fileURL {
-                    button(t("transfers.open"), "arrow.up.forward.square") { viewModel.open(url.path) }
-                    button(t("library.reveal"), "folder") { viewModel.reveal(url.path) }
-                }
-                button(t("library.delete"), "trash", action: askDelete)
+            case .queued:
+                IconButton(t("queue.startNow"), "bolt") { Task { await viewModel.startNow(id) } }
+                IconButton(t("queue.pause"), "pause") { Task { await TransfersViewModel.togglePause(download) } }
+                IconButton(t("queue.cancel"), "xmark") { Task { await viewModel.cancel(id) } }
             case .error, .canceled:
                 // Everything a retry needs (url, format, folder) is already on
                 // the row, so it doesn't have to be set up again by hand.
-                button(t("library.retry"), "arrow.clockwise") { viewModel.retry(download) }
-                button(t("library.delete"), "trash", action: askDelete)
+                IconButton(t("library.retry"), "arrow.clockwise") { viewModel.retry(download) }
+                IconButton(t("library.delete"), "trash", action: actions.askDelete)
+            default:
+                IconButton(t("queue.stopSeeding"), "stop.fill") { Task { await viewModel.stopSeeding(id) } }
+                if let url = download.finishedFile {
+                    IconButton(t("library.reveal"), "folder") { viewModel.reveal(url.path) }
+                }
+                IconButton(t("library.delete"), "trash", action: actions.askDelete)
             }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
     }
+}
 
-    private func button(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }
-            .help(label)
-            .accessibilityLabel(label)
-    }
+/// What can be done with a download, in every place that shows one.
+struct TransferMenu: View {
+    let download: Download
+    let actions: TransferRowActions
 
-    @ViewBuilder
-    private var menuItems: some View {
+    private var viewModel: TransfersViewModel { .shared }
+    private var id: Int64 { download.id ?? -1 }
+
+    var body: some View {
         if download.status == .queued || download.status == .paused {
             Button(t("queue.startNow")) { Task { await viewModel.startNow(id) } }
         }
@@ -281,12 +321,12 @@ struct TransferRow: View {
         } else if download.status == .downloading || download.status == .queued {
             Button(t("queue.pause")) { Task { await TransfersViewModel.togglePause(download) } }
         }
-        if let url = fileURL {
+        if let url = download.finishedFile {
             Button(t("transfers.open")) { viewModel.open(url.path) }
-            Button(t("library.quickLook")) { quickLook(url) }
+            Button(t("library.quickLook")) { actions.quickLook(url) }
             Button(t("library.reveal")) { viewModel.reveal(url.path) }
         }
-        if isSeeding {
+        if viewModel.isSeeding(download) {
             Button(t("queue.stopSeeding")) { Task { await viewModel.stopSeeding(id) } }
         }
         if download.status == .error || download.status == .canceled {
@@ -304,8 +344,38 @@ struct TransferRow: View {
         if download.status.isActive {
             Button(t("queue.cancel"), role: .destructive) { Task { await viewModel.cancel(id) } }
         } else {
-            Button(t("transfers.deleteMenu"), role: .destructive, action: askDelete)
+            Button(t("transfers.deleteMenu"), role: .destructive, action: actions.askDelete)
         }
+    }
+}
+
+/// "Category" in a row's context menu: the automatic choice or one of them.
+struct CategoryMenu: View {
+    let record: Download
+    let choose: (FileCategory?) -> Void
+
+    var body: some View {
+        Menu(t("library.category")) {
+            let automatic = OrganizationStore.shared.rules.category(of: { var row = record; row.category = nil; return row }())
+            Button {
+                choose(nil)
+            } label: {
+                checked(record.category == nil, t("library.categoryAutomatic", ["category": automatic.label]))
+            }
+            Divider()
+            ForEach(FileCategory.allCases, id: \.self) { category in
+                Button {
+                    choose(category)
+                } label: {
+                    checked(record.category == category, category.label)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func checked(_ on: Bool, _ title: String) -> some View {
+        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
     }
 }
 
@@ -320,17 +390,29 @@ extension DownloadProgress {
     }
 }
 
-extension Download {
-    /// The row's identity in the list: its id and whether it shows a bar.
-    /// In a split view the list measures a row it adds once and keeps that
-    /// height, so a row that gains or loses the bar is a new row there.
-    var listKey: String {
-        "\(id ?? -1)-\(status == .downloading || status == .finishing ? "bar" : "line")"
+extension TransferSnapshot {
+    /// The segments a connection is writing now, not those waiting to try again.
+    var writingSegments: Set<Int> {
+        // FTP has one connection and one segment, and no details about it.
+        if connectionDetails.isEmpty { return connections > 0 ? Set(segments.map(\.index)) : [] }
+        return Set(connectionDetails.filter { !$0.retrying }.map(\.segment))
     }
+}
+
+extension Download {
+    var shownTitle: String { title.isEmpty ? url : title }
 
     /// The finished file, when it is still where it was saved.
     var finishedFile: URL? {
         guard status == .completed, let outputPath, FileManager.default.fileExists(atPath: outputPath) else { return nil }
         return URL(fileURLWithPath: outputPath)
+    }
+
+    /// When it ended: the time today, the date before that.
+    @MainActor var endedText: String {
+        let date = completedAt ?? createdAt
+        return Calendar.current.isDateInToday(date)
+            ? date.shown(date: .omitted, time: .shortened)
+            : date.shown(date: .abbreviated, time: .omitted)
     }
 }

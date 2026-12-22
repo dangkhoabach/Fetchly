@@ -19,27 +19,19 @@ struct ContentView: View {
                 ForEach(SidebarSection.groups, id: \.titleKey) { group in
                     Section(isExpanded: expanded(group.titleKey)) {
                         ForEach(group.sections) { section in
-                            // Every row's icon rendered accent-blue regardless of
-                            // selection — the pill highlight was the only thing marking
-                            // the current tab. Dimming unselected icons to `.secondary`
-                            // (via the icon-only closure, so the label text's own color
-                            // is untouched) makes the selected one read as "lit up"
-                            // against them. The selected row itself is left un-tinted
-                            // here — its pill background is already solid accent color,
-                            // so forcing the icon to that same blue made it blend into
-                            // its own background; leaving it alone lets the system give
-                            // it the same white-on-accent treatment the row's text gets.
                             Label {
-                                Text(section.label)
+                                // The list made the row it started on bold for good.
+                                Text(section.label).fontWeight(section == navigation.selectedSection ? .semibold : .regular)
                             } icon: {
                                 Image(systemName: section.systemImage)
-                                    .foregroundStyle(section == navigation.selectedSection ? Color.primary : Color.secondary)
+                                    .foregroundStyle(section == navigation.selectedSection ? Theme.accent : Theme.tertiary)
                             }
                             .badge(badge(for: section))
                             .tag(section)
+                            .listRowBackground(SidebarPill(isSelected: section == navigation.selectedSection))
                         }
                     } header: {
-                        Text(t(group.titleKey))
+                        Text(t(group.titleKey)).foregroundStyle(Theme.tertiary)
                     }
                 }
             }
@@ -49,8 +41,11 @@ struct ContentView: View {
                 SidebarSettingsRow(title: Text(SidebarSection.settings.label), isSelected: navigation.selectedSection == .settings) {
                     navigation.selectedSection = .settings
                 }
-                .background(.bar)
+                .background(Theme.sidebar)
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.sidebar)
+            .background(PlainListSelection())
             .navigationSplitViewColumnWidth(min: 200, ideal: 220)
             .focused($sidebarFocused)
         } detail: {
@@ -81,8 +76,12 @@ struct ContentView: View {
                 default: EmptyView()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.window)
+            .navigationTitle(navigation.selectedSection.label)
         }
         .frame(minWidth: 700, minHeight: 420)
+        .environment(\.isWindowVisible, MainWindowState.shared.isVisible)
         .sheet(isPresented: $navigation.showAddDownload) { AddDownloadView() }
         // A link dropped anywhere on the window opens the Add sheet with it.
         // A browser's address bar gives a URL, other apps text.
@@ -102,13 +101,8 @@ struct ContentView: View {
             return true
         }
         .onAppear { sidebarFocused = true }
-        // Swapping the detail view (any sidebar click that actually changes
-        // tabs) seems to drop first-responder status back off the sidebar's
-        // List even though the window stays key — the pill then renders in
-        // its "inactive window" gray style instead of accent blue, though
-        // clicking blank sidebar space (no tab switch) keeps it blue. Explicit
-        // `@FocusState` re-assigned right after every switch reclaims focus
-        // for the sidebar instead of leaving it wherever the detail swap left it.
+        // Swapping the detail view takes the keyboard off the sidebar's list,
+        // and the arrow keys would stop going through it.
         .onChange(of: navigation.selectedSection) { _, _ in sidebarFocused = true }
     }
 
@@ -128,5 +122,48 @@ struct ContentView: View {
     private func badge(for section: SidebarSection) -> Int {
         guard case .transfers(let filter) = section, filter != .all else { return 0 }
         return TransfersViewModel.shared.count(filter)
+    }
+}
+
+/// The selected row's own background: a soft sky under text that stays as it
+/// is, where the system fills the row with the accent colour.
+struct SidebarPill: View {
+    let isSelected: Bool
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 9)
+            .fill(isSelected ? Theme.accentSoft : .clear)
+            .padding(.horizontal, 10)
+    }
+}
+
+/// Turns off the system's highlight in the list it is behind, which is drawn
+/// over any row background. Without it the list works as before.
+private struct PlainListSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Finder() }
+    func updateNSView(_ view: NSView, context: Context) { (view as? Finder)?.apply() }
+
+    private final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // The table is made after this view.
+            DispatchQueue.main.async { [weak self] in self?.apply() }
+        }
+
+        func apply() {
+            var ancestor = superview
+            while let view = ancestor {
+                if let table = Self.table(in: view) { return table.selectionHighlightStyle = .none }
+                ancestor = view.superview
+            }
+        }
+
+        private static func table(in view: NSView) -> NSTableView? {
+            if let table = view as? NSTableView { return table }
+            for child in view.subviews {
+                if let table = table(in: child) { return table }
+            }
+            return nil
+        }
     }
 }

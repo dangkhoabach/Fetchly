@@ -24,9 +24,9 @@ struct TorrentsSection: View {
         Section {
             folderPicker
             numberField(t("settings.torrents.port"), $preferences.port, width: 70)
-            Text(t("settings.torrents.portHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.torrents.portHint")).font(.caption).foregroundStyle(Theme.tertiary)
             interfacePicker
-            Picker(t("settings.torrents.connections"), selection: $preferences.maxConnections) {
+            RowPicker(t("settings.torrents.connections"), selection: $preferences.maxConnections) {
                 Text(t("settings.connections.automatic")).tag(0)
                 ForEach([50, 100, 200, 400, 800], id: \.self) { Text("\($0)").tag($0) }
             }
@@ -34,18 +34,18 @@ struct TorrentsSection: View {
             Toggle(t("settings.torrents.dht"), isOn: $preferences.dht)
             Toggle(t("settings.torrents.localDiscovery"), isOn: $preferences.localDiscovery)
             Toggle(t("settings.torrents.encryption"), isOn: $preferences.requireEncryption)
-            Text(t("settings.torrents.networkHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.torrents.networkHint")).font(.caption).foregroundStyle(Theme.tertiary)
             ipFilterRow
 
             Toggle(t("settings.torrents.partialNames"), isOn: Binding(
                 get: { preferences.partialNames ?? false },
                 set: { preferences.partialNames = $0 }
             ))
-            Text(t("settings.torrents.partialNamesHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.torrents.partialNamesHint")).font(.caption).foregroundStyle(Theme.tertiary)
 
             numberField(t("settings.torrents.download"), $preferences.downloadKB, unit: "KB/s")
             numberField(t("settings.torrents.upload"), $preferences.uploadKB, unit: "KB/s")
-            Text(t("settings.torrents.speedHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.torrents.speedHint")).font(.caption).foregroundStyle(Theme.tertiary)
 
             Toggle(t("settings.torrents.seed"), isOn: $preferences.seeds)
             if preferences.seeds {
@@ -58,7 +58,7 @@ struct TorrentsSection: View {
                         set: { preferences.ratio = max(0, $0) }
                     ), format: .number.precision(.fractionLength(0...2)))
                 }
-                limitRow(t("settings.torrents.time"), on: Binding(
+                limitRow(t("settings.torrents.time"), unit: t("settings.torrents.minutes"), on: Binding(
                     get: { preferences.seedingMinutes != nil },
                     set: { preferences.seedingMinutes = $0 ? 60 : nil }
                 )) {
@@ -66,9 +66,8 @@ struct TorrentsSection: View {
                         get: { preferences.seedingMinutes ?? 60 },
                         set: { preferences.seedingMinutes = max(0, $0) }
                     ), format: .number)
-                    Text(t("settings.torrents.minutes")).foregroundStyle(.secondary)
                 }
-                Text(t("settings.torrents.seedHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.torrents.seedHint")).font(.caption).foregroundStyle(Theme.tertiary)
             }
 
             Toggle(t("settings.torrents.askBeforeQuitting"), isOn: $askBeforeQuitting)
@@ -76,14 +75,14 @@ struct TorrentsSection: View {
             LabeledContent(t("settings.torrents.handler")) {
                 HStack {
                     Text(verbatim: handlerNames)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                     Button(t("settings.torrents.makeDefault")) {
                         Task { await makeDefault() }
                     }
                     .disabled(isFetchly(magnetHandler) && isFetchly(fileHandler))
                 }
             }
-            Text(t("settings.torrents.handlerHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.torrents.handlerHint")).font(.caption).foregroundStyle(Theme.tertiary)
         } header: {
             Text(t("settings.section.torrents"))
         }
@@ -113,7 +112,7 @@ struct TorrentsSection: View {
 
     private var folderPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker(t("settings.torrents.folder"), selection: Binding(
+            RowPicker(t("settings.torrents.folder"), selection: Binding(
                 get: { preferences.folder != nil },
                 set: { custom in
                     if !custom {
@@ -129,7 +128,7 @@ struct TorrentsSection: View {
             if let folder = preferences.folder {
                 HStack {
                     Text(verbatim: folder)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer()
@@ -172,19 +171,19 @@ struct TorrentsSection: View {
                 case .off:
                     EmptyView()
                 case .needsFile:
-                    Text(t("settings.torrents.ipFilterNeedsFile")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.torrents.ipFilterNeedsFile")).font(.caption).foregroundStyle(Theme.tertiary)
                 case .loading:
-                    Text(t("settings.torrents.ipFilterLoading")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.torrents.ipFilterLoading")).font(.caption).foregroundStyle(Theme.tertiary)
                 case .loaded(let ranges, let skipped):
                     Text(skipped == 0
                         ? t("settings.torrents.ipFilterLoaded", ["count": "\(ranges)"])
                         : t("settings.torrents.ipFilterLoadedSkipped", ["count": "\(ranges)", "skipped": "\(skipped)"]))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Theme.tertiary)
                 case .failed(let message):
-                    Text(t("settings.torrents.ipFilterFailed", ["message": message])).font(.caption).foregroundStyle(.orange)
+                    Text(t("settings.torrents.ipFilterFailed", ["message": message])).font(.caption).foregroundStyle(Theme.warning)
                 }
             }
-            Text(t("settings.torrents.ipFilterHint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.torrents.ipFilterHint")).font(.caption).foregroundStyle(Theme.tertiary)
         }
     }
 
@@ -215,7 +214,7 @@ struct TorrentsSection: View {
 
     private var interfacePicker: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker(t("settings.torrents.interface"), selection: $preferences.interfaceName) {
+            RowPicker(t("settings.torrents.interface"), selection: $preferences.interfaceName) {
                 Text(t("settings.torrents.interfaceAny")).tag(String?.none)
                 ForEach(interfaces) { interface in
                     Text(verbatim: interface.label).tag(String?.some(interface.id))
@@ -225,9 +224,9 @@ struct TorrentsSection: View {
                 }
             }
             if missingInterface != nil {
-                Text(t("settings.torrents.interfaceMissing")).font(.caption).foregroundStyle(.orange)
+                Text(t("settings.torrents.interfaceMissing")).font(.caption).foregroundStyle(Theme.warning)
             } else {
-                Text(t("settings.torrents.interfaceHint")).font(.caption).foregroundStyle(.secondary)
+                Text(t("settings.torrents.interfaceHint")).font(.caption).foregroundStyle(Theme.tertiary)
             }
         }
     }
@@ -246,26 +245,32 @@ struct TorrentsSection: View {
             HStack(spacing: 4) {
                 TextField(title, value: value, format: .number.grouping(.never))
                     .labelsHidden()
+                    .accessibilityLabel(title)
                     .multilineTextAlignment(.trailing)
                     .frame(width: width)
                 if let unit {
-                    Text(verbatim: unit).foregroundStyle(.secondary)
+                    Text(verbatim: unit).foregroundStyle(Theme.tertiary)
                 }
             }
         }
     }
 
-    private func limitRow<Field: View>(_ title: String, on: Binding<Bool>, @ViewBuilder field: () -> Field) -> some View {
-        HStack {
-            Toggle(title, isOn: on)
-            Spacer()
-            HStack(spacing: 4) {
-                field()
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 70)
+    private func limitRow<Field: View>(
+        _ title: String, unit: String? = nil, on: Binding<Bool>, @ViewBuilder field: () -> Field
+    ) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 12) {
+                HStack(spacing: 4) {
+                    field()
+                        .labelsHidden()
+                        .accessibilityLabel(title)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 70)
+                    if let unit { Text(unit).foregroundStyle(Theme.tertiary) }
+                }
+                .disabled(!on.wrappedValue)
+                Toggle(title, isOn: on).labelsHidden().toggleStyle(.switch).controlSize(.small)
             }
-            .disabled(!on.wrappedValue)
         }
     }
 

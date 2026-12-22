@@ -8,13 +8,13 @@ struct YtdlpEngineArgumentTests {
     private func request(
         embedMetadata: Bool = false, audioOnly: Bool = false, cookiesBrowser: String? = nil,
         rateLimit: String? = nil, subtitleLanguages: String = "en,vi",
-        cookiesFile: String? = nil, splitChapters: Bool = false
+        embedSubtitles: Bool? = nil, cookiesFile: String? = nil, splitChapters: Bool = false
     ) -> StartDownloadRequest {
         StartDownloadRequest(
             url: "https://example.com/v", title: "t", formatSelector: "best", outputDir: "/tmp/out",
             outputFormat: "mp4", embedMetadata: embedMetadata, audioOnly: audioOnly,
             cookiesBrowser: cookiesBrowser,
-            rateLimit: rateLimit, subtitleLanguages: subtitleLanguages,
+            rateLimit: rateLimit, subtitleLanguages: subtitleLanguages, embedSubtitles: embedSubtitles,
             cookiesFile: cookiesFile, splitChapters: splitChapters
         )
     }
@@ -57,6 +57,18 @@ struct YtdlpEngineArgumentTests {
         let subLangsIndex = args.firstIndex(of: "--sub-langs")
         #expect(subLangsIndex.map { args[$0 + 1] } == "en,vi")
         #expect(!args.contains("-x"), "audio remux flags must not appear without audioOnly")
+    }
+
+    /// The Add sheet's subtitles switch, whatever Settings says.
+    @Test func subtitlesCanBeChosenForOneDownload() {
+        let only = YtdlpEngine.buildArguments(request: request(embedSubtitles: true), tempDir: tempDir, ffmpegURL: nil)
+        #expect(only.contains("--embed-subs"))
+        #expect(!only.contains("--embed-thumbnail"))
+        let without = YtdlpEngine.buildArguments(
+            request: request(embedMetadata: true, embedSubtitles: false), tempDir: tempDir, ffmpegURL: nil
+        )
+        #expect(!without.contains("--embed-subs") && !without.contains("--sub-langs"))
+        #expect(without.contains("--embed-thumbnail"))
     }
 
     @Test func audioOnlyWithEmbedMetadataAddsRemuxFlags() {

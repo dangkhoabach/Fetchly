@@ -52,7 +52,7 @@ final class CreateTorrentViewModel {
         do {
             trackers = try TrackerList.parse(trackersText).map { TorrentTrackerEntry(url: $0.url, tier: $0.tier) }
         } catch {
-            errorMessage = "\(error)"
+            errorMessage = failureText("\(error)")
             return false
         }
         let seeds = webSeedsText.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -100,7 +100,7 @@ final class CreateTorrentViewModel {
         case .failure(TorrentError.cancelled):
             return false
         case .failure(let error):
-            errorMessage = t("createTorrent.failed", ["message": "\(error)"])
+            errorMessage = t("createTorrent.failed", ["message": failureText("\(error)")])
             return false
         }
         do {
@@ -116,7 +116,7 @@ final class CreateTorrentViewModel {
             let request = LinkStarter.torrentRequest(offer, outputDir: source.deletingLastPathComponent().path)
             try await AppServices.downloadManager.start(request, kind: .torrent, torrentMetadata: metadata)
         } catch {
-            errorMessage = t("createTorrent.seedFailed", ["message": "\(error)"])
+            errorMessage = t("createTorrent.seedFailed", ["message": failureText("\(error)")])
             return false
         }
         return true

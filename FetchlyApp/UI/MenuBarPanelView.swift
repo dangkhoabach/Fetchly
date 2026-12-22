@@ -3,228 +3,242 @@ import FetchlyCore
 import SwiftUI
 
 /// The menu bar panel, laid out as in the author's other menu bar apps: a
-/// header with how many are downloading, the downloads in progress, and a
-/// footer with the app-level actions.
+/// header with when it will be done, the speed, the downloads in progress, a
+/// place to drop a link, and a footer with the app-level actions.
 ///
 /// Text goes through `t()` rather than string literals: SwiftUI would
 /// localize a literal against the *system* language, ignoring the language
 /// picker in Settings that every other surface follows.
 struct MenuBarPanelView: View {
+    let state: MenuBarPanelState
     static let width: CGFloat = 360
     /// Past this many, the rest are counted, not listed.
     static let listedLimit = 6
 
     var body: some View {
-        MenuBarPanelContent()
-            .frame(width: Self.width)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                StatusBarController.shared.fitPanel(height: height)
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
+        // Gone while the panel is closed, and its loops with it.
+        Group {
+            if state.isOpen { MenuBarPanelContent(isDropTarget: state.isDropTarget) }
+        }
+        .frame(width: Self.width)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            StatusBarController.shared.fitPanel(height: height)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.window)
     }
 }
 
 private struct MenuBarPanelContent: View {
+    let isDropTarget: Bool
+    @State private var figures = SpeedFigures()
     private let stats = MenuBarStatsViewModel.shared
     private var policy: QueuePolicyController { QueuePolicyController.shared }
+    private var active: Int { stats.activeDownloadCount }
+    private var seeding: Int { TransfersViewModel.shared.seedingIds.count }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(verbatim: "Fetchly").font(.headline)
+            HStack(alignment: .firstTextBaseline) {
+                Text(verbatim: "Fetchly").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.text)
                 Spacer()
-                Text(t("menubar.downloads", ["count": "\(stats.activeDownloadCount)"]))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if active > 0 {
+                    Text(figures.status(active: active))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondary)
+                        .lineLimit(1)
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
             if let summary = policy.summary {
                 Label(summary, systemImage: policy.holds.isEmpty ? "tortoise" : "pause.circle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.warning)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
             }
-            if stats.activeDownloads.contains(where: { $0.status == .downloading }) {
-                TotalSpeedChart()
-                    .frame(height: 32)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
+            VStack(spacing: 10) {
+                if active > 0 { speed }
+                downloads
+                dropZone
             }
-            TorrentUploadLine()
-            Divider()
-            downloads
-            Divider()
+            .padding(.horizontal, 14)
+            .padding(.bottom, 14)
+            Rectangle().fill(Theme.line).frame(height: 1)
             footer
         }
         .fixedSize(horizontal: false, vertical: true)
+        .task { await figures.follow() }
+        .task { await TransfersViewModel.shared.followSnapshots() }
+    }
+
+    private var speed: some View {
+        ZStack(alignment: .top) {
+            SpeedLine(values: figures.history)
+                .padding(.top, 46)
+                .accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline) {
+                SpeedNumber(bytesPerSecond: figures.speed, size: 26)
+                Spacer()
+                uploadText
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+        }
+        .frame(height: 96, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .card()
+    }
+
+    /// What the torrents send, and how many are seeding; nothing while no
+    /// torrent is in the session.
+    @ViewBuilder
+    private var uploadText: some View {
+        if figures.upload > 0 || seeding > 0 {
+            Text([
+                t("queue.uploadSpeed", ["speed": Figures.speed(Double(figures.upload))]),
+                seeding > 0 ? t("menubar.seeding", ["count": "\(seeding)"]) : nil,
+            ].compactMap { $0 }.joined(separator: " · "))
+            .font(.system(size: 12))
+            .foregroundStyle(Theme.secondary)
+            .monospacedDigit()
+            .lineLimit(1)
+        }
     }
 
     @ViewBuilder
     private var downloads: some View {
         if stats.activeDownloads.isEmpty {
-            Label(t("menubar.noDownloads"), systemImage: "checkmark.circle")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+            HStack {
+                Label(t("menubar.noDownloads"), systemImage: "checkmark.circle")
+                Spacer()
+                uploadText
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.tertiary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
         } else {
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
                 ForEach(stats.activeDownloads.prefix(MenuBarPanelView.listedLimit)) { download in
                     DownloadRow(download: download)
                 }
                 if stats.activeDownloads.count > MenuBarPanelView.listedLimit {
                     Text(t("menubar.more", ["count": "\(stats.activeDownloads.count - MenuBarPanelView.listedLimit)"]))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.tertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 2)
+                        .padding(.horizontal, 6)
                 }
             }
-            .padding(6)
         }
+    }
+
+    /// Takes a drop anywhere on the panel; a click pastes, as ⌘V does.
+    private var dropZone: some View {
+        Button { StatusBarController.shared.pasteLinks() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "link").font(.system(size: 13, weight: .medium)).accessibilityHidden(true)
+                Text(t("menubar.drop")).font(.system(size: 12.5))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isDropTarget ? Theme.accent : Theme.tertiary)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .background(isDropTarget ? Theme.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(isDropTarget ? Theme.accent : Theme.tertiary.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t("menubar.paste"))
     }
 
     private var footer: some View {
-        HStack(spacing: 2) {
-            footerButton(t("menubar.show"), systemImage: "macwindow") { WindowPresenter.showMainWindow() }
-            footerButton(t("menubar.settings"), systemImage: "gearshape") { WindowPresenter.showSettings() }
-            footerButton(t("menu.checkForUpdates"), systemImage: "arrow.triangle.2.circlepath") { AppUpdater.checkForUpdates() }
-            footerButton(
-                t(policy.slowManual ? "menubar.slowOff" : "menubar.slowOn"),
-                systemImage: policy.slowManual ? "tortoise.fill" : "tortoise",
-                highlighted: policy.slowManual
+        HStack(spacing: 4) {
+            IconButton(t("menubar.show"), "macwindow") { WindowPresenter.showMainWindow() }
+            IconButton(
+                t(policy.slowManual ? "menubar.slowOff" : "menubar.slowOn"), policy.slowManual ? "tortoise.fill" : "tortoise",
+                tint: policy.slowManual ? Theme.warning : nil
             ) { policy.setSlowManual(!policy.slowManual) }
+            IconButton(t("menubar.settings"), "gearshape") { WindowPresenter.showSettings() }
+            IconButton(t("menu.checkForUpdates"), "arrow.triangle.2.circlepath") { AppUpdater.checkForUpdates() }
             Spacer()
-            footerButton(t("menubar.quitApp"), systemImage: "power") { NSApp.terminate(nil) }
+            IconButton(t("menubar.quitApp"), "power") { NSApp.terminate(nil) }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-    }
-
-    private func footerButton(
-        _ title: String, systemImage: String, highlighted: Bool = false, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13))
-                .frame(width: 28, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(highlighted ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-        .help(title)
-        .accessibilityLabel(title)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 7)
     }
 }
 
-/// The last minute of speed over every download, read once a second.
-private struct TotalSpeedChart: View {
-    @State private var values: [Double] = []
-
-    var body: some View {
-        SpeedChart(values: values, showsAxis: false)
-            .task {
-                while !Task.isCancelled {
-                    values = await AppServices.downloadManager.totalSpeedHistory()
-                    try? await Task.sleep(for: .seconds(1))
-                }
-            }
-    }
-}
-
-/// What the torrents send, and how many are seeding; nothing while no
-/// torrent is in the session.
-private struct TorrentUploadLine: View {
-    @State private var upload = 0
-    @State private var seeding = 0
-
-    var body: some View {
-        // A stack, unlike an empty group, is there while it shows nothing,
-        // so its task runs.
-        VStack(spacing: 0) {
-            if upload > 0 || seeding > 0 {
-                Text([
-                    t("queue.uploadSpeed", ["speed": DownloadProgress.formatBytes(Double(upload)) + "/s"]),
-                    seeding > 0 ? t("menubar.seeding", ["count": "\(seeding)"]) : nil,
-                ].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 8)
-            }
-        }
-        .task {
-            while !Task.isCancelled {
-                upload = await AppServices.downloadManager.torrentUploadRate()
-                seeding = await AppServices.downloadManager.seedingTorrents().count
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-    }
-}
-
-/// One download in progress, waiting for a slot or paused; opens the list on its row.
+/// One download in progress, waiting for a slot or paused; opens the list on
+/// its row.
 private struct DownloadRow: View {
     let download: Download
     @State private var isHovered = false
 
+    private var hasGrid: Bool { [.downloading, .finishing, .paused].contains(download.status) }
+
     var body: some View {
-        Button {
-            StatusBarController.shared.closePanel()
-            AppNavigationState.shared.selectedSection = .transfers(.all)
-            AppNavigationState.shared.pendingTransferSelection = download.id
-            WindowPresenter.showMainWindow()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: symbol)
-                    .foregroundStyle(download.status == .downloading ? Color.accentColor : .secondary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: download.title.isEmpty ? download.url : download.title).lineLimit(1)
-                    // The list's bar, as far as the engine's percent tells.
-                    if download.status == .downloading, let id = download.id,
-                       let progress = DownloadEventCenter.shared.progressById[id] {
-                        SegmentBar(fill: .fraction(progress.percentValue / 100))
-                            .accessibilityHidden(true)
+        VStack(spacing: 5) {
+            HStack(spacing: 6) {
+                Button(action: open) {
+                    HStack(spacing: 8) {
+                        Text(verbatim: download.shownTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                        Spacer(minLength: 0)
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.tertiary)
+                            .monospacedDigit()
+                            .layoutPriority(1)
                     }
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    .lineLimit(1)
+                    .contentShape(Rectangle())
                 }
-                Spacer(minLength: 0)
+                .buttonStyle(.plain)
+                if download.status == .finishing {
+                    // As wide as the button the other rows have.
+                    Color.clear.frame(width: 28, height: 28)
+                } else {
+                    let isPaused = download.status == .paused
+                    IconButton(t(isPaused ? "queue.resume" : "queue.pause"), isPaused ? "play.fill" : "pause.fill") {
+                        Task { await TransfersViewModel.togglePause(download) }
+                    }
+                }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-            .background(isHovered ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            if hasGrid { TransferGrid(download: download, isSmall: true) }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 6)
+        .padding(.bottom, hasGrid ? 7 : 0)
+        .background(isHovered ? Theme.chip.opacity(0.6) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .onHover { isHovered = $0 }
     }
 
-    private var symbol: String {
-        switch download.status {
-        case .downloading, .finishing: return "arrow.down.circle.fill"
-        case .paused: return "pause.circle"
-        default: return "clock"
-        }
+    private func open() {
+        StatusBarController.shared.closePanel()
+        AppNavigationState.shared.selectedSection = .transfers(.all)
+        AppNavigationState.shared.pendingTransferSelection = download.id
+        WindowPresenter.showMainWindow()
     }
 
-    /// The live percentage and speed while it downloads; paused or waiting
-    /// otherwise.
+    /// How long still, or how far without that; paused or waiting otherwise.
     private var detail: String {
-        if download.status == .paused { return t("queue.paused") }
-        if download.status == .finishing { return t("queue.finishing") }
-        guard download.status == .downloading else { return t("menubar.waiting") }
-        guard let id = download.id, let progress = DownloadEventCenter.shared.progressById[id] else { return t("menubar.starting") }
-        return [progress.percent, progress.speed].filter { !$0.isEmpty }.joined(separator: " · ")
+        switch download.status {
+        case .paused: return t("queue.paused")
+        case .finishing: return t("queue.finishing")
+        case .downloading: break
+        default: return t("menubar.waiting")
+        }
+        let live = LiveTransfer(download)
+        if let seconds = live.progress?.secondsLeft { return TimeText.short(seconds) }
+        return live.progress == nil ? t("menubar.starting") : live.facts.first ?? ""
     }
 }

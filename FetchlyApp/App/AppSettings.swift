@@ -145,17 +145,20 @@ enum AppSettings {
         return stored > 0 ? stored : 3
     }
 
-    /// A yt-dlp rate string ("5M"), or `nil` for no cap — 0/absent means
-    /// unlimited, which is the default.
+    /// What a "MB" of the speed limits is, the same as in the speeds shown.
+    static let bytesPerMegabyte: Int64 = 1_000_000
+
+    /// A yt-dlp rate in bytes, or `nil` for no cap — 0/absent means
+    /// unlimited, which is the default. Its own "5M" would be 5 MiB.
     static func rateLimit() -> String? {
         let megabytesPerSecond = defaults.integer(forKey: Keys.rateLimitMBs)
-        return megabytesPerSecond > 0 ? "\(megabytesPerSecond)M" : nil
+        return megabytesPerSecond > 0 ? "\(Int64(megabytesPerSecond) * bytesPerMegabyte)" : nil
     }
 
     /// The same limit in bytes per second, over all downloads together.
     static func speedLimitBytes() -> Int64? {
         let megabytesPerSecond = defaults.integer(forKey: Keys.rateLimitMBs)
-        return megabytesPerSecond > 0 ? Int64(megabytesPerSecond) << 20 : nil
+        return megabytesPerSecond > 0 ? Int64(megabytesPerSecond) * bytesPerMegabyte : nil
     }
 
     /// Connections per file download; nil (0 or absent) adjusts them.
@@ -347,7 +350,7 @@ struct SlowMode: Codable, Equatable {
     /// Working hours on weekdays.
     var window = WeeklyWindow(days: [2, 3, 4, 5, 6], start: 9 * 60, end: 17 * 60)
 
-    var bytesPerSecond: Int64 { Int64(max(1, megabytesPerSecond)) << 20 }
+    var bytesPerSecond: Int64 { Int64(max(1, megabytesPerSecond)) * AppSettings.bytesPerMegabyte }
 }
 
 /// What happens once nothing is left to download.

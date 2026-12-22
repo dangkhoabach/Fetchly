@@ -19,26 +19,27 @@ struct ChannelsWatchView: View {
                     if viewModel.adding {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text(t("watch.add"))
+                        MainButtonLabel(title: t("watch.add"))
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButtonStyle()
                 .controlSize(.large)
                 .disabled(viewModel.adding || viewModel.url.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding()
 
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.callout).padding(.horizontal)
+                Text(errorMessage).foregroundStyle(Theme.bad).font(.callout).padding(.horizontal)
             }
 
             if viewModel.channels.isEmpty {
-                Text(t("watch.empty")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(t("watch.empty")).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(viewModel.channels) { channel in
                     row(channel)
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 // A row added at the top otherwise keeps the one-line height
                 // the list guessed for it, cutting off its second line.
                 .environment(\.defaultMinListRowHeight, 50)
@@ -62,14 +63,15 @@ struct ChannelsWatchView: View {
     }
 
     private func row(_ channel: WatchedChannel) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            IconTile(systemImage: "play.rectangle", size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(channel.title).font(.callout).lineLimit(1)
+                Text(channel.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(
-                    channel.lastCheckedAt.map { t("watch.lastChecked", ["time": $0.formatted(date: .abbreviated, time: .shortened)]) }
+                    channel.lastCheckedAt.map { t("watch.lastChecked", ["time": $0.shown(date: .abbreviated, time: .shortened)]) }
                         ?? t("watch.neverChecked")
                 )
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.tertiary)
             }
             Spacer()
             Toggle("", isOn: Binding(
@@ -77,11 +79,10 @@ struct ChannelsWatchView: View {
                 set: { viewModel.toggle(channel.id ?? -1, enabled: $0) }
             ))
             .toggleStyle(.switch)
+            .controlSize(.small)
             .labelsHidden()
             .accessibilityLabel(t("watch.enabledToggle"))
-            Button { pendingRemoveChannel = channel } label: { Image(systemName: "trash") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("watch.remove"))
+            IconButton(t("watch.remove"), "trash") { pendingRemoveChannel = channel }
         }
         .padding(.vertical, 6)
     }

@@ -18,7 +18,7 @@ struct BrowsersSection: View {
                     NativeHostManifests.isInstalled($0, in: BrowserBridge.manifestRoot)
                 }
                 if installed.isEmpty {
-                    Text(t("settings.browsers.none")).foregroundStyle(.secondary)
+                    Text(t("settings.browsers.none")).foregroundStyle(Theme.tertiary)
                 }
                 ForEach(installed) { browser in
                     LabeledContent(browser.name) {
@@ -27,7 +27,7 @@ struct BrowsersSection: View {
                                 presentation: .named, locale: Locale(identifier: LocalizationCenter.shared.locale.rawValue)
                             ))]))
                         } else {
-                            Text(t("settings.browsers.notSeen")).foregroundStyle(.secondary)
+                            Text(t("settings.browsers.notSeen")).foregroundStyle(Theme.tertiary)
                         }
                     }
                 }
@@ -36,7 +36,7 @@ struct BrowsersSection: View {
                     Button(t("settings.browsers.getExtension")) { NSWorkspace.shared.open(Self.extensionPage) }
                 }
             }
-            Text(t("settings.browsers.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.browsers.hint")).font(.caption).foregroundStyle(Theme.tertiary)
         } header: {
             Text(t("settings.section.browsers"))
         }

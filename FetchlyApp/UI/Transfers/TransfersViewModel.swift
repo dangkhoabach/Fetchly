@@ -20,6 +20,10 @@ final class TransfersViewModel {
     /// The pieces each downloading torrent has, for its bar; read once a
     /// second, as the map changes slowly and is the largest answer.
     private(set) var pieces: [Int64: [Bool]] = [:]
+    /// The same maps a second earlier: a piece they lack has just come in.
+    private(set) var earlierPieces: [Int64: [Bool]] = [:]
+    /// How far each paused download got, read once when it pauses.
+    private(set) var pausedSnapshots: [Int64: TransferSnapshot] = [:]
     /// Matches the title, the link or the file's name.
     var search = ""
     var errorMessage: String?
@@ -59,6 +63,12 @@ final class TransfersViewModel {
         return rows.filter { [$0.title, $0.url, $0.outputPath ?? ""].contains { $0.lowercased().contains(query) } }
     }
 
+    /// The rows in the groups the page shows. Among the finished ones a
+    /// seeding torrent is one of them; elsewhere it has a group of its own.
+    func groups(for section: SidebarSection) -> TransferGroups {
+        TransferGroups(rows(for: section), seeding: seedingIds, seedingApart: section != .transfers(.finished))
+    }
+
     func count(_ filter: TransferFilter) -> Int {
         DownloadListStore.shared.all.count { matches($0, filter) }
     }
@@ -74,8 +84,15 @@ final class TransfersViewModel {
         }
     }
 
-    /// Runs while the list is on screen.
+    private var isFollowing = false
+
+    /// Runs while the list or the menu bar panel is on screen. One loop
+    /// serves both: the second waits, and takes over when the first ends.
     func followSnapshots() async {
+        while isFollowing, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
+        guard !Task.isCancelled else { return }
+        isFollowing = true
+        defer { isFollowing = false }
         var tick = 0
         while !Task.isCancelled {
             if tick % 4 == 0 {
@@ -84,7 +101,13 @@ final class TransfersViewModel {
                     guard let id = download.id else { continue }
                     freshPieces[id] = await AppServices.downloadManager.torrentPieces(downloadId: id)
                 }
+                // A paused torrent keeps the map it had when it stopped.
+                for download in DownloadListStore.shared.all where download.status == .paused {
+                    if let id = download.id, let kept = pieces[id] { freshPieces[id] = kept }
+                }
+                if pieces != earlierPieces { earlierPieces = pieces }
                 if freshPieces != pieces { pieces = freshPieces }
+                loadPausedSnapshots()
             }
             tick += 1
             var fresh: [Int64: TransferSnapshot] = [:]
@@ -102,6 +125,16 @@ final class TransfersViewModel {
             if freshSeeding != seedingIds { seedingIds = freshSeeding }
             try? await Task.sleep(for: .milliseconds(250))
         }
+    }
+
+    /// Reads each paused download's progress once; its engine no longer has it.
+    private func loadPausedSnapshots() {
+        let ids = DownloadListStore.shared.all.filter { $0.status == .paused }.compactMap(\.id)
+        var fresh = pausedSnapshots.filter { ids.contains($0.key) }
+        for id in ids where fresh[id] == nil {
+            fresh[id] = (try? AppServices.downloadRepo.pausedSnapshot(id: id)) ?? nil
+        }
+        if fresh != pausedSnapshots { pausedSnapshots = fresh }
     }
 
     /// Running and paused ones come first, then the waiting ones, each group
@@ -150,10 +183,18 @@ final class TransfersViewModel {
         await AppServices.downloadManager.resumeAll()
     }
 
-    /// Drag and drop among the waiting downloads.
-    func moveWaiting(from source: IndexSet, to destination: Int) {
+    /// Puts a waiting download in another one's place in the queue.
+    func moveWaiting(_ id: Int64, to target: Int64) {
+        let ids = waiting.compactMap(\.id)
+        guard let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target) else { return }
+        moveWaiting(id, by: to - from)
+    }
+
+    /// Moves a waiting download that many places down the queue, or up.
+    func moveWaiting(_ id: Int64, by places: Int) {
         var ids = waiting.compactMap(\.id)
-        ids.move(fromOffsets: source, toOffset: destination)
+        guard places != 0, let from = ids.firstIndex(of: id), ids.indices.contains(from + places) else { return }
+        ids.insert(ids.remove(at: from), at: from + places)
         try? AppServices.downloadRepo.setOrder(ids)
     }
 

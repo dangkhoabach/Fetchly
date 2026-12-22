@@ -37,7 +37,7 @@ enum TorrentActions {
     static func showError(_ title: String, _ error: any Error) {
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = "\(error)"
+        alert.informativeText = failureText("\(error)")
         alert.runModal()
     }
 }

@@ -13,9 +13,9 @@ struct ScheduleSection: View {
             if schedule.enabled {
                 WeeklyWindowEditor(window: $schedule.window)
             }
-            Text(t("settings.schedule.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.schedule.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
-            Picker(t("settings.slow.speed"), selection: $slow.megabytesPerSecond) {
+            RowPicker(t("settings.slow.speed"), selection: $slow.megabytesPerSecond) {
                 ForEach([1, 2, 5, 10, 20], id: \.self) { Text("\($0) MB/s").tag($0) }
             }
             Toggle(t("settings.slow.on"), isOn: $slow.on)
@@ -23,7 +23,7 @@ struct ScheduleSection: View {
             if slow.scheduled {
                 WeeklyWindowEditor(window: $slow.window)
             }
-            Text(t("settings.slow.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.slow.hint")).font(.caption).foregroundStyle(Theme.tertiary)
         } header: {
             Text(t("settings.section.schedule"))
         }
@@ -57,24 +57,24 @@ struct ConditionsSection: View {
             conditionPicker(t("settings.condition.lowPowerMode"), $policy.lowPowerMode)
             conditionPicker(t("settings.condition.lowBattery"), $policy.lowBattery)
             if policy.lowBattery != .nothing {
-                Picker(t("settings.condition.batteryThreshold"), selection: $policy.batteryThreshold) {
+                RowPicker(t("settings.condition.batteryThreshold"), selection: $policy.batteryThreshold) {
                     ForEach([10, 20, 30, 50], id: \.self) { Text("\($0)%").tag($0) }
                 }
             }
-            Text(t("settings.condition.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.condition.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
-            Picker(t("settings.minimumFree"), selection: $minimumFreeGB) {
+            RowPicker(t("settings.minimumFree"), selection: $minimumFreeGB) {
                 Text(t("settings.minimumFree.off")).tag(0)
                 ForEach([1, 2, 5, 10, 20], id: \.self) { Text("\($0) GB").tag($0) }
             }
-            Text(t("settings.minimumFree.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.minimumFree.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
-            Picker(t("settings.afterQueue"), selection: $afterQueue) {
+            RowPicker(t("settings.afterQueue"), selection: $afterQueue) {
                 Text(t("settings.afterQueue.nothing")).tag(AfterQueueAction.nothing.rawValue)
                 Text(t("settings.afterQueue.sleep")).tag(AfterQueueAction.sleep.rawValue)
                 Text(t("settings.afterQueue.quit")).tag(AfterQueueAction.quit.rawValue)
             }
-            Text(t("settings.afterQueue.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.afterQueue.hint")).font(.caption).foregroundStyle(Theme.tertiary)
 
             Toggle(t("settings.openAtLogin"), isOn: Binding(
                 get: { loginStatus == .enabled || loginStatus == .requiresApproval },
@@ -82,15 +82,15 @@ struct ConditionsSection: View {
             ))
             if loginStatus == .requiresApproval {
                 HStack {
-                    Text(t("settings.openAtLogin.approve")).font(.caption).foregroundStyle(.secondary)
+                    Text(t("settings.openAtLogin.approve")).font(.caption).foregroundStyle(Theme.tertiary)
                     Spacer()
                     Button(t("settings.openAtLogin.openSettings")) { SMAppService.openSystemSettingsLoginItems() }
                 }
             }
             if let loginError {
-                Text(loginError).font(.caption).foregroundStyle(.red)
+                Text(loginError).font(.caption).foregroundStyle(Theme.bad)
             }
-            Text(t("settings.openAtLogin.hint")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.openAtLogin.hint")).font(.caption).foregroundStyle(Theme.tertiary)
         } header: {
             Text(t("settings.section.conditions"))
         }
@@ -103,7 +103,7 @@ struct ConditionsSection: View {
     }
 
     private func conditionPicker(_ title: String, _ selection: Binding<ConditionAction>) -> some View {
-        Picker(title, selection: selection) {
+        RowPicker(title, selection: selection) {
             Text(t("settings.condition.nothing")).tag(ConditionAction.nothing)
             Text(t("settings.condition.slow")).tag(ConditionAction.slow)
             Text(t("settings.condition.pause")).tag(ConditionAction.pause)
@@ -143,10 +143,16 @@ private struct WeeklyWindowEditor: View {
                 }
             }
         }
-        DatePicker(t("settings.schedule.from"), selection: minutes(\.start), displayedComponents: .hourAndMinute)
-        DatePicker(t("settings.schedule.to"), selection: minutes(\.end), displayedComponents: .hourAndMinute)
+        time(t("settings.schedule.from"), \.start)
+        time(t("settings.schedule.to"), \.end)
         if window.end <= window.start, window.end != window.start {
-            Text(t("settings.schedule.overnight")).font(.caption).foregroundStyle(.secondary)
+            Text(t("settings.schedule.overnight")).font(.caption).foregroundStyle(Theme.tertiary)
+        }
+    }
+
+    private func time(_ title: String, _ keyPath: WritableKeyPath<WeeklyWindow, Int>) -> some View {
+        LabeledContent(title) {
+            DatePicker(title, selection: minutes(keyPath), displayedComponents: .hourAndMinute).labelsHidden()
         }
     }
 

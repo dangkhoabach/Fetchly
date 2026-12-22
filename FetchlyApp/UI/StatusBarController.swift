@@ -21,6 +21,9 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     private var pendingHeight: CGFloat?
 
     var isPanelOpen: Bool { panel?.isVisible == true }
+    /// What the panel's content follows: it is only there while the panel is
+    /// open, so nothing is read or drawn behind a closed one.
+    let panelState = MenuBarPanelState()
 
     func start() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -60,7 +63,10 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     func openPanel() {
         guard !isPanelOpen, Date().timeIntervalSince(lastClosedAt) > 0.3,
               let button = statusItem?.button, let buttonWindow = button.window else { return }
+        panelState.isOpen = true
         let panel = self.panel ?? makePanel()
+        // The content is new; it is measured before the panel shows.
+        panel.contentView?.layoutSubtreeIfNeeded()
         let anchor = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
         let visible = (buttonWindow.screen ?? NSScreen.main)?.visibleFrame ?? anchor
         let size = panel.frame.size
@@ -73,6 +79,8 @@ final class StatusBarController: NSObject, NSWindowDelegate {
     func closePanel() {
         guard isPanelOpen else { return }
         panel?.orderOut(nil)
+        panelState.isOpen = false
+        panelState.isDropTarget = false
         statusItem?.button?.highlight(false)
         lastClosedAt = Date()
     }
@@ -90,16 +98,46 @@ final class StatusBarController: NSObject, NSWindowDelegate {
         panel.setFrame(frame, display: true)
     }
 
+    /// The links dropped on the icon or the panel, to the Add sheet.
+    func receive(_ pasteboard: NSPasteboard) -> Bool {
+        let links = LinkInbox.links(on: pasteboard)
+        closePanel()
+        LinkInbox.receive(links)
+        return !links.isEmpty
+    }
+
+    /// The links on the clipboard, or the empty Add sheet without any.
+    func pasteLinks() {
+        let links = LinkInbox.links(on: .general)
+        closePanel()
+        if links.isEmpty { AppNavigationState.shared.openAdd() } else { LinkInbox.receive(links) }
+    }
+
     private func makePanel() -> MenuBarPanel {
-        let panel = MenuBarPanel(size: CGSize(width: MenuBarPanelView.width, height: 160), rootView: MenuBarPanelView())
+        let panel = MenuBarPanel(size: CGSize(width: MenuBarPanelView.width, height: 160), rootView: MenuBarPanelView(state: panelState))
         panel.delegate = self
         panel.onClose = { [weak self] in self?.closePanel() }
+        panel.registerForDraggedTypes([.URL, .fileURL, .string])
         self.panel = panel
         if let pendingHeight {
             fitPanel(height: pendingHeight)
             self.pendingHeight = nil
         }
         return panel
+    }
+
+    // The panel hands a drag to its delegate, as the status item's does.
+    @objc func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        panelState.isDropTarget = true
+        return .copy
+    }
+
+    @objc func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        panelState.isDropTarget = false
+    }
+
+    @objc func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        receive(sender.draggingPasteboard)
     }
 
     /// Clicking anywhere else — another app, the desktop, Fetchly's own
@@ -150,15 +188,24 @@ final class StatusBarController: NSObject, NSWindowDelegate {
 /// its delegate.
 @MainActor
 final class StatusItemDropTarget: NSObject, NSWindowDelegate, NSDraggingDestination {
+    /// The panel opens under a drag that rests on the icon, with its own
+    /// place to drop.
     func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        .copy
+        StatusBarController.shared.openPanel()
+        return .copy
     }
 
     func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let links = LinkInbox.links(on: sender.draggingPasteboard)
-        LinkInbox.receive(links)
-        return !links.isEmpty
+        StatusBarController.shared.receive(sender.draggingPasteboard)
     }
+}
+
+/// Whether the panel is open, and has a drag over it.
+@Observable
+@MainActor
+final class MenuBarPanelState {
+    var isOpen = false
+    var isDropTarget = false
 }
 
 /// The window under the status item. A non-activating panel: it takes the
@@ -187,10 +234,6 @@ final class MenuBarPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         animationBehavior = .utilityWindow
 
-        let background = NSVisualEffectView()
-        background.material = .popover
-        background.blendingMode = .behindWindow
-        background.state = .active
         let hosting = NSHostingView(rootView: rootView)
         // The panel keeps a hidden title bar for the system's rounded corners
         // and shadow; SwiftUI would otherwise inset the content by its height.
@@ -200,10 +243,14 @@ final class MenuBarPanel: NSPanel {
         // the window at its first height, so the panel could grow but never
         // shrink.
         hosting.sizingOptions = []
-        contentView = background
-        hosting.frame = background.bounds
+        // In a plain view: as the window's own content view it takes part in
+        // the window's constraints, and changing the panel's height while they
+        // are worked out raises an exception.
+        let content = NSView()
+        contentView = content
+        hosting.frame = content.bounds
         hosting.autoresizingMask = [.width, .height]
-        background.addSubview(hosting)
+        content.addSubview(hosting)
     }
 
     override var canBecomeKey: Bool { true }

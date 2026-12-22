@@ -18,10 +18,11 @@ struct StatisticsView: View {
                     tile(t("stats.month"), total(since: 29))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(t("stats.byDay")).font(.headline)
+                    Text(t("stats.byDay")).font(.system(size: 14.5, weight: .bold)).foregroundStyle(Theme.text)
                     Chart(chartRows, id: \.day) { row in
                         BarMark(x: .value("day", row.date, unit: .day), y: .value("bytes", Double(row.bytes)))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Theme.fill)
+                            .cornerRadius(4)
                     }
                     .chartXAxis {
                         AxisMarks(values: .stride(by: .day, count: 2)) { _ in
@@ -34,19 +35,20 @@ struct StatisticsView: View {
                         AxisMarks(position: .leading, values: yTicks) { value in
                             AxisGridLine()
                             AxisValueLabel {
-                                if let bytes = value.as(Double.self) { Text(DownloadProgress.formatBytes(bytes)) }
+                                if let bytes = value.as(Double.self) { Text(Figures.tick(bytes)) }
                             }
                         }
                     }
                     .frame(height: 220)
                     .accessibilityLabel(t("stats.byDay"))
                 }
-                .padding(14)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                Text(t("stats.hint")).font(.caption).foregroundStyle(.secondary)
+                .padding(18)
+                .card()
+                Text(t("stats.hint")).font(.caption).foregroundStyle(Theme.tertiary)
             }
             .padding(20)
         }
+        .staysBelowTitle()
         .task {
             // Today's figures grow while something downloads.
             while !Task.isCancelled {
@@ -57,7 +59,7 @@ struct StatisticsView: View {
     }
 
     private var yTicks: [Double] {
-        binaryAxisTicks(upTo: Double(chartRows.map(\.bytes).max() ?? 0), count: 4)
+        Figures.ticks(upTo: Double(chartRows.map(\.bytes).max() ?? 0), count: 4)
     }
 
     private func load() {
@@ -86,15 +88,17 @@ struct StatisticsView: View {
 
     private func tile(_ title: String, _ stat: DailyStat) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(DownloadProgress.formatBytes(Double(stat.bytes))).font(.title2.bold().monospacedDigit())
-            Text(stat.averageSpeed.map { t("stats.average", ["speed": DownloadProgress.formatBytes($0) + "/s"]) } ?? t("stats.nothing"))
+            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.tertiary)
+            Text(Figures.size(stat.bytes)).font(.system(size: 28, weight: .bold)).monospacedDigit().foregroundStyle(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text(stat.averageSpeed.map { t("stats.average", ["speed": Figures.speed($0)]) } ?? t("stats.nothing"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .card()
         .accessibilityElement(children: .combine)
     }
 }

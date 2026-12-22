@@ -17,10 +17,12 @@ struct DownloadInspector: View {
                 InspectorContent(download: download, id: id, tab: $tab).id(id)
             } else {
                 Text(t("inspector.none"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.tertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.sidebar)
         .inspectorColumnWidth(min: 260, ideal: 300, max: 440)
     }
 }
@@ -39,6 +41,12 @@ private struct InspectorContent: View {
     /// A torrent's files, peers, trackers and pieces, once a second.
     @State private var torrent: TorrentDetails?
     @State private var showsOptions = false
+    @Environment(\.isWindowVisible) private var isWindowVisible
+
+    private struct RunningMoment: Equatable {
+        let isRunning: Bool
+        let isVisible: Bool
+    }
 
     private var isRunning: Bool { download.status == .downloading || download.status == .finishing }
     private var isTorrent: Bool { download.kind == .torrent }
@@ -81,8 +89,8 @@ private struct InspectorContent: View {
             if !isTorrent, tab == .files || tab == .trackers { tab = .overview }
         }
         .sheet(isPresented: $showsOptions) { TorrentOptionsSheet(id: id) }
-        .task(id: isTorrent) {
-            while isTorrent, !Task.isCancelled {
+        .task(id: isTorrent && isWindowVisible) {
+            while isTorrent, isWindowVisible, !Task.isCancelled {
                 torrent = await AppServices.downloadManager.torrentDetails(downloadId: id)
                 try? await Task.sleep(for: .seconds(1))
             }
@@ -91,7 +99,8 @@ private struct InspectorContent: View {
             request = try? AppServices.downloadRepo.request(id: id)
             log = (try? AppServices.downloadRepo.log(id: id)) ?? []
         }
-        .task(id: isRunning) {
+        .task(id: RunningMoment(isRunning: isRunning, isVisible: isWindowVisible)) {
+            guard isWindowVisible else { return }
             guard isRunning else {
                 snapshot = nil
                 history = []
@@ -132,19 +141,19 @@ private struct InspectorContent: View {
     private var overview: some View {
         if let pieces = torrent?.pieces, !pieces.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(t("inspector.pieceMap")).font(.caption).foregroundStyle(.secondary)
+                Text(t("inspector.pieceMap")).font(.caption).foregroundStyle(Theme.tertiary)
                 PieceMap(pieces: pieces)
             }
         }
         if let snapshot, let total = snapshot.totalBytes, total > 0, !snapshot.segments.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(t("inspector.segmentMap")).font(.caption).foregroundStyle(.secondary)
-                SegmentMap(segments: snapshot.segments, total: total)
+                Text(t("inspector.segmentMap")).font(.caption).foregroundStyle(Theme.tertiary)
+                SegmentMap(snapshot: snapshot, total: total)
             }
         }
         if !history.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(t("inspector.speed")).font(.caption).foregroundStyle(.secondary)
+                Text(t("inspector.speed")).font(.caption).foregroundStyle(Theme.tertiary)
                 SpeedChart(values: history).frame(height: 80)
             }
         }
@@ -159,9 +168,9 @@ private struct InspectorContent: View {
                 (download.outputPath ?? request?.outputDir ?? download.outputDir) as String
             )
             if let size = sizeText { field(t("inspector.size"), size) }
-            field(t("inspector.added"), download.createdAt.formatted(date: .abbreviated, time: .shortened))
+            field(t("inspector.added"), download.createdAt.shown(date: .abbreviated, time: .shortened))
             if let completedAt = download.completedAt {
-                field(t("inspector.finished"), completedAt.formatted(date: .abbreviated, time: .shortened))
+                field(t("inspector.finished"), completedAt.shown(date: .abbreviated, time: .shortened))
             }
             if let checksum = request?.checksum, !checksum.isEmpty {
                 field(t("inspector.checksum"), checksum)
@@ -170,7 +179,7 @@ private struct InspectorContent: View {
             if let status = torrent?.status {
                 field(t("inspector.peers"), t("inspector.peersValue", ["peers": "\(status.peers)", "seeds": "\(status.seeds)"]))
                 field(t("inspector.uploaded"), t("inspector.uploadedValue", [
-                    "size": DownloadProgress.formatBytes(Double(status.allTimeUpload)),
+                    "size": Figures.size(status.allTimeUpload),
                     "ratio": status.ratioText,
                 ]))
                 field(t("inspector.pieces"), "\(status.piecesDone) / \(status.piecesTotal)")
@@ -201,7 +210,7 @@ private struct InspectorContent: View {
                 editable: download.status != .completed
             )
         } else {
-            Text(t("inspector.noFilesYet")).foregroundStyle(.secondary)
+            Text(t("inspector.noFilesYet")).foregroundStyle(Theme.tertiary)
         }
     }
 
@@ -209,12 +218,12 @@ private struct InspectorContent: View {
     private var torrentPeers: some View {
         if let torrent, torrent.status != nil {
             if torrent.peers.isEmpty {
-                Text(t("inspector.noConnections")).foregroundStyle(.secondary)
+                Text(t("inspector.noConnections")).foregroundStyle(Theme.tertiary)
             } else {
                 TorrentPeersList(peers: torrent.peers)
             }
         } else {
-            Text(t("inspector.torrentNotRunning")).foregroundStyle(.secondary)
+            Text(t("inspector.torrentNotRunning")).foregroundStyle(Theme.tertiary)
         }
     }
 
@@ -223,7 +232,7 @@ private struct InspectorContent: View {
         if let torrent, torrent.status != nil {
             TorrentTrackersList(id: id, trackers: torrent.trackers)
         } else {
-            Text(t("inspector.torrentNotRunning")).foregroundStyle(.secondary)
+            Text(t("inspector.torrentNotRunning")).foregroundStyle(Theme.tertiary)
         }
     }
 
@@ -231,7 +240,7 @@ private struct InspectorContent: View {
         GridRow {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
                 .gridColumnAlignment(.trailing)
             Text(verbatim: value)
                 .font(.caption)
@@ -244,10 +253,10 @@ private struct InspectorContent: View {
     private var statusText: String {
         switch download.status {
         case .queued: t("queue.waiting")
-        case .downloading, .finishing: snapshot?.progress.map { "\($0.percent) · \($0.speed)" } ?? t("library.status.downloading")
+        case .downloading, .finishing: snapshot?.progress.map { [$0.percent, $0.bytesPerSecond.map(Figures.speed)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") } ?? t("library.status.downloading")
         case .paused: t("queue.paused")
         case .completed: t("library.status.completed")
-        case .error: download.errorMessage ?? t("library.status.error")
+        case .error: download.errorMessage.map(failureText) ?? t("library.status.error")
         case .canceled: t("library.status.canceled")
         }
     }
@@ -256,18 +265,18 @@ private struct InspectorContent: View {
         // A torrent's own count: its output may be a folder.
         if isTorrent, download.status == .completed, let files = torrent?.files {
             let wanted = files.filter { !$0.isPad && $0.priority > 0 }.reduce(Int64(0)) { $0 + $1.size }
-            return DownloadProgress.formatBytes(Double(wanted))
+            return Figures.size(wanted)
         }
         if let snapshot, let written = snapshot.downloadedBytes {
-            let done = DownloadProgress.formatBytes(Double(written))
+            let done = Figures.size(written)
             guard let total = snapshot.totalBytes else { return done }
-            return "\(done) / \(DownloadProgress.formatBytes(Double(total)))"
+            return "\(done) / \(Figures.size(total))"
         }
         guard let path = download.outputPath,
               let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int64,
               download.status == .completed
         else { return nil }
-        return DownloadProgress.formatBytes(Double(size))
+        return Figures.size(size)
     }
 
     // MARK: - Connections
@@ -281,10 +290,10 @@ private struct InspectorContent: View {
             }
         } else if let snapshot, snapshot.connections > 0 {
             Text(t("inspector.connectionsCount", ["count": "\(snapshot.connections)"]))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
         } else {
             Text(isRunning ? t("inspector.noConnections") : t("inspector.notRunning"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
         }
     }
 
@@ -296,23 +305,24 @@ private struct InspectorContent: View {
                 if connection.retrying {
                     Text(t("inspector.retrying", ["count": "\(connection.attempts)"]))
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Theme.warning)
                 } else {
-                    Text(DownloadProgress.formatBytes(segmentSpeeds[connection.segment] ?? 0) + "/s")
+                    Text(Figures.speed(segmentSpeeds[connection.segment] ?? 0))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                 }
             }
             if let segment, segment.end != .max {
                 Text(t("inspector.range", [
-                    "from": DownloadProgress.formatBytes(Double(segment.start)),
-                    "to": DownloadProgress.formatBytes(Double(segment.end + 1)),
-                    "done": DownloadProgress.formatBytes(Double(segment.written)),
+                    "from": Figures.size(segment.start),
+                    "to": Figures.size(segment.end + 1),
+                    "done": Figures.size(segment.written),
                 ]))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
                 ProgressView(value: Double(segment.written), total: Double(max(1, segment.end - segment.start + 1)))
                     .controlSize(.small)
+                    .tint(Theme.accent)
             }
         }
     }
@@ -322,19 +332,19 @@ private struct InspectorContent: View {
     @ViewBuilder
     private var logList: some View {
         if log.isEmpty {
-            Text(t("inspector.logEmpty")).foregroundStyle(.secondary)
+            Text(t("inspector.logEmpty")).foregroundStyle(Theme.tertiary)
         } else {
             ForEach(log.reversed()) { entry in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(entry.at.formatted(date: .omitted, time: .standard))
+                    Text(entry.at.shown(date: .omitted, time: .standard))
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.tertiary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(t("activity.\(entry.kind.rawValue)")).font(.caption)
                         if let detail = entry.detail, !detail.isEmpty {
-                            Text(verbatim: detail)
+                            Text(verbatim: failureText(detail))
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.tertiary)
                                 .textSelection(.enabled)
                         }
                     }
@@ -344,46 +354,32 @@ private struct InspectorContent: View {
     }
 }
 
-/// The file as a bar, with what each segment has written filled in.
+/// The file as blocks, with what each segment has written filled in.
 struct SegmentMap: View {
-    let segments: [Segment]
+    let snapshot: TransferSnapshot
     let total: Int64
 
     var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.secondary.opacity(0.2)))
-            let scale = size.width / CGFloat(total)
-            for segment in segments where segment.written > 0 {
-                let rect = CGRect(
-                    x: CGFloat(segment.start) * scale, y: 0,
-                    width: max(1, CGFloat(segment.written) * scale), height: size.height
-                )
-                context.fill(Path(rect), with: .color(.accentColor))
-            }
-            // Where one segment ends and the next begins.
-            for segment in segments where segment.start > 0 {
-                let x = CGFloat(segment.start) * scale
-                context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.primary.opacity(0.35)))
-            }
-        }
-        .frame(height: 14)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-        .accessibilityElement()
-        .accessibilityLabel(t("inspector.segmentMap"))
-        .accessibilityValue(t("inspector.segmentMapValue", [
-            "percent": "\(Int(Double(segments.map(\.written).reduce(0, +)) / Double(total) * 100))",
-            "count": "\(segments.count)",
-        ]))
+        BlockGrid(fill: .segments(snapshot.segments, total: total, active: snapshot.writingSegments), rows: 4, blockSize: InspectorGrid.block)
+            .accessibilityElement()
+            .accessibilityLabel(t("inspector.segmentMap"))
+            .accessibilityValue(t("inspector.segmentMapValue", [
+                "percent": "\(Int(Double(snapshot.segments.map(\.written).reduce(0, +)) / Double(total) * 100))",
+                "count": "\(snapshot.segments.count)",
+            ]))
     }
+}
+
+/// Smaller blocks than the list's, for the narrow panel.
+enum InspectorGrid {
+    static let block = CGSize(width: 8, height: 7)
 }
 
 /// The last minute of speed, newest on the right.
 struct SpeedChart: View {
     let values: [Double]
-    /// Off in tight spaces like the menu bar panel, where the line alone reads better.
-    var showsAxis = true
 
-    private var ticks: [Double] { binaryAxisTicks(upTo: values.max() ?? 0, count: 2) }
+    private var ticks: [Double] { Figures.ticks(upTo: values.max() ?? 0, count: 2) }
 
     var body: some View {
         let length = DownloadManager.historyLength
@@ -391,44 +387,27 @@ struct SpeedChart: View {
         Chart(points, id: \.second) { point in
             AreaMark(x: .value("s", point.second), y: .value("B/s", point.speed))
                 .foregroundStyle(.linearGradient(
-                    colors: [Color.accentColor.opacity(0.35), Color.accentColor.opacity(0.05)],
+                    colors: [Theme.accent.opacity(0.35), Theme.accent.opacity(0.05)],
                     startPoint: .top, endPoint: .bottom
                 ))
             LineMark(x: .value("s", point.second), y: .value("B/s", point.speed))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Theme.accent)
         }
         .chartXScale(domain: -(length - 1)...0)
         .chartXAxis(.hidden)
         .chartYScale(domain: 0...(ticks.last ?? 1))
         .chartYAxis {
-            if showsAxis {
-                AxisMarks(position: .leading, values: ticks) { value in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let speed = value.as(Double.self) {
-                            Text(DownloadProgress.formatBytes(speed) + "/s").font(.caption2)
-                        }
+            AxisMarks(position: .leading, values: ticks) { value in
+                AxisGridLine()
+                AxisValueLabel {
+                    if let speed = value.as(Double.self) {
+                        Text(Figures.tick(speed) + "/s").font(.caption2)
                     }
                 }
             }
         }
         .accessibilityElement()
         .accessibilityLabel(t("inspector.speed"))
-        .accessibilityValue((values.last).map { DownloadProgress.formatBytes($0) + "/s" } ?? "")
+        .accessibilityValue((values.last).map { Figures.speed($0) } ?? "")
     }
-}
-
-/// Round axis values for byte amounts, in steps of 1, 2 or 5 of a binary
-/// unit (KiB, MiB…), so labels read "50 MiB" instead of "47.68 MiB".
-/// Starts at 0 and ends at or above `maximum`.
-func binaryAxisTicks(upTo maximum: Double, count: Int) -> [Double] {
-    guard maximum > 0, count > 0 else { return [0, 1024] }
-    var unit = 1.0
-    while maximum / unit >= 1024 { unit *= 1024 }
-    let rough = maximum / unit / Double(count)
-    var magnitude = 1.0
-    while magnitude * 10 <= rough { magnitude *= 10 }
-    let step = ([1.0, 2, 5, 10].first { $0 * magnitude >= rough } ?? 10) * magnitude * unit
-    let steps = Int((maximum / step).rounded(.up))
-    return (0...max(steps, 1)).map { Double($0) * step }
 }

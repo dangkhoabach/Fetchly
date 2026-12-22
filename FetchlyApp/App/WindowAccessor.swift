@@ -20,6 +20,29 @@ final class HideInsteadOfCloseDelegate: NSObject, NSWindowDelegate {
         NSApp.setActivationPolicy(.accessory)
         return false
     }
+
+    /// Covered, minimised, hidden or on another Space: nobody sees it.
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        let isVisible = window.occlusionState.contains(.visible)
+        if MainWindowState.shared.isVisible != isVisible { MainWindowState.shared.isVisible = isVisible }
+    }
+}
+
+/// Whether any of the main window can be seen. What follows the downloads
+/// for it rests while not.
+@Observable
+@MainActor
+final class MainWindowState {
+    static let shared = MainWindowState()
+    var isVisible = true
+    private init() {}
+}
+
+extension EnvironmentValues {
+    /// Whether the window a view is in can be seen, so it need not draw or
+    /// read anything when not.
+    @Entry var isWindowVisible = true
 }
 
 /// SwiftUI's `WindowGroup` exposes no API for hide-not-quit, a transparent
@@ -37,7 +60,6 @@ struct WindowAccessor: NSViewRepresentable {
             guard let window = view.window else { return }
             window.delegate = delegate
             window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
             Self.repositionTrafficLights(in: window, x: 18, y: 22)
         }

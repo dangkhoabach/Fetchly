@@ -19,7 +19,7 @@ struct OutputDirWarningView: View {
             if let problem {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
                         Text(message(for: problem))
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -36,7 +36,7 @@ struct OutputDirWarningView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.warningSoft, in: RoundedRectangle(cornerRadius: 12))
             }
         }
         .task(id: outputDir) { await recheck() }

@@ -20,22 +20,22 @@ struct TorrentFeedsView: View {
                     if viewModel.adding {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text(t("watch.add"))
+                        MainButtonLabel(title: t("watch.add"))
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .mainButtonStyle()
                 .controlSize(.large)
                 .disabled(viewModel.adding || viewModel.url.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding()
 
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.callout).padding(.horizontal)
+                Text(errorMessage).foregroundStyle(Theme.bad).font(.callout).padding(.horizontal)
             }
 
             if viewModel.feeds.isEmpty {
                 Text(t("feeds.empty"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.tertiary)
                     .multilineTextAlignment(.center)
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -44,6 +44,7 @@ struct TorrentFeedsView: View {
                     row(feed)
                 }
                 .listStyle(.inset)
+                .scrollContentBackground(.hidden)
                 // A row added at the top otherwise keeps the one-line height
                 // the list guessed for it, cutting off its second line.
                 .environment(\.defaultMinListRowHeight, 50)
@@ -65,49 +66,43 @@ struct TorrentFeedsView: View {
     }
 
     private func row(_ feed: TorrentFeed) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            IconTile(systemImage: "dot.radiowaves.up.forward", size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(feed.title).font(.callout).lineLimit(1)
-                Text(verbatim: feed.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                if let error = feed.lastError {
+                Text(feed.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(verbatim: feed.url).font(.caption).foregroundStyle(Theme.tertiary).lineLimit(1).truncationMode(.middle)
+                if let error = feed.lastError.map(failureText) {
                     // One line, the rest on hover: the list doesn't grow a row it shows.
                     Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.caption).foregroundStyle(.orange).lineLimit(1).help(error)
+                        .font(.caption).foregroundStyle(Theme.warning).lineLimit(1).help(error)
                 } else {
                     Text(
                         feed.lastCheckedAt.map {
-                            t("watch.lastChecked", ["time": $0.formatted(date: .abbreviated, time: .shortened)])
+                            t("watch.lastChecked", ["time": $0.shown(date: .abbreviated, time: .shortened)])
                         } ?? t("watch.neverChecked")
                     )
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(Theme.tertiary).lineLimit(1)
                 }
                 if let words = wordsSummary(feed) {
-                    Text(words).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(words).font(.caption).foregroundStyle(Theme.tertiary).lineLimit(1)
                 }
             }
             Spacer()
             if let id = feed.id, viewModel.checking.contains(id) {
                 ProgressView().controlSize(.small)
             } else {
-                Button { Task { await viewModel.checkNow(feed.id ?? -1) } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.plain)
-                    .help(t("feeds.checkNow"))
-                    .accessibilityLabel(t("feeds.checkNow"))
+                IconButton(t("feeds.checkNow"), "arrow.clockwise") { Task { await viewModel.checkNow(feed.id ?? -1) } }
             }
-            Button { editing = feed } label: { Image(systemName: "slider.horizontal.3") }
-                .buttonStyle(.plain)
-                .help(t("feeds.edit"))
-                .accessibilityLabel(t("feeds.edit"))
+            IconButton(t("feeds.edit"), "slider.horizontal.3") { editing = feed }
             Toggle("", isOn: Binding(
                 get: { feed.enabled },
                 set: { viewModel.toggle(feed.id ?? -1, enabled: $0) }
             ))
             .toggleStyle(.switch)
+            .controlSize(.small)
             .labelsHidden()
             .accessibilityLabel(t("watch.enabledToggle"))
-            Button { pendingRemove = feed } label: { Image(systemName: "trash") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("watch.remove"))
+            IconButton(t("watch.remove"), "trash") { pendingRemove = feed }
         }
         .padding(.vertical, 6)
     }
@@ -149,22 +144,25 @@ private struct TorrentFeedEditor: View {
                     }
                 }
             }
-            Text(t("feeds.wordsHelp")).font(.caption).foregroundStyle(.secondary)
+            Text(t("feeds.wordsHelp")).font(.caption).foregroundStyle(Theme.tertiary)
             HStack {
                 Spacer()
                 Button(t("settings.cancel")) { dismiss() }
+                    .quietButtonStyle()
                     .keyboardShortcut(.cancelAction)
-                Button(t("settings.save")) {
+                Button {
                     feed.title = feed.title.trimmingCharacters(in: .whitespaces)
                     if feed.title.isEmpty { feed.title = feed.url }
                     onSave(feed)
                     dismiss()
-                }
+                } label: { MainButtonLabel(title: t("settings.save")) }
+                .mainButtonStyle()
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
         .frame(width: 460)
+        .background(Theme.window)
     }
 
     private func intervalLabel(_ minutes: Int) -> String {

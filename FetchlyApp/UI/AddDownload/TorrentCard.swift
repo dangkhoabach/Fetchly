@@ -1,13 +1,12 @@
-import AppKit
 import FetchlyCore
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// A torrent link before it starts: what it holds, the files to download
 /// and how, and the folder it goes to. Download is in the sheet's footer.
 struct TorrentCard: View {
     let offer: TorrentOffer
     @Bindable var viewModel: AddDownloadViewModel
+    @State private var free: Int64?
 
     /// The files shown, without libtorrent's padding between them.
     private var shown: [Int] {
@@ -15,91 +14,56 @@ struct TorrentCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                Divider()
-                LabeledContent(t("home.fileFolder")) {
-                    HStack {
-                        Text(verbatim: (viewModel.torrentOutputDir as NSString).abbreviatingWithTildeInPath)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .foregroundStyle(.secondary)
-                        Button(t("settings.browse")) {
-                            if let picked = OutputDirWarningView.pickOutputDir(current: viewModel.torrentOutputDir) {
-                                viewModel.torrentOutputDir = picked
-                            }
-                        }
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            VStack(spacing: 0) {
+                SaveToRow(folder: viewModel.torrentOutputDir) { viewModel.torrentOutputDir = $0 }
+                AddRow(icon: "list.number", title: t("add.order")) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(t("home.torrentSequential")).foregroundStyle(Theme.text)
+                        Text(t("home.torrentSequentialHint")).font(.caption).foregroundStyle(Theme.tertiary)
                     }
-                }
-                roomWarning
-                Toggle(isOn: $viewModel.torrentSequential) {
-                    Text(t("home.torrentSequential"))
-                    Text(t("home.torrentSequentialHint"))
-                }
-                if shown.count > 1 {
-                    Divider()
-                    fileList
+                    .padding(.vertical, 8)
+                    Spacer(minLength: 8)
+                    Toggle(t("home.torrentSequential"), isOn: $viewModel.torrentSequential)
+                        .toggleStyle(.switch).controlSize(.small).labelsHidden()
                 }
             }
-            .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .card(radius: 14)
+            RoomWarning(size: viewModel.torrentWantedSize, free: free)
+            if shown.count > 1 { fileList }
         }
+        .task(id: viewModel.torrentOutputDir) { free = DownloadManager.volumeFreeSpace(viewModel.torrentOutputDir) }
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            Image(nsImage: icon)
-                .resizable()
-                .frame(width: 48, height: 48)
+        HStack(spacing: 14) {
+            IconTile(systemImage: shown.count == 1 ? kind(of: offer.info.files[shown[0]].path).systemImage : "folder", size: 52)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: offer.info.name)
-                    .font(.headline)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .textSelection(.enabled)
                 Text(summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.tertiary)
             }
         }
     }
 
-    /// The file's own icon for a torrent of one file, a folder's otherwise.
-    private var icon: NSImage {
-        if shown.count == 1 {
-            let name = offer.info.files[shown[0]].path
-            return NSWorkspace.shared.icon(for: UTType(filenameExtension: (name as NSString).pathExtension) ?? .data)
-        }
-        return NSWorkspace.shared.icon(for: .folder)
+    private func kind(of path: String) -> FileCategory {
+        OrganizationStore.shared.rules.classify(fileName: path, url: "")
     }
 
     private var summary: String {
         var parts = [
             t("home.torrentFileCount", ["count": "\(shown.count)"]),
             // Without the padding, which is never written.
-            formatSize(shown.reduce(0) { $0 + offer.info.files[$1].size }),
+            Figures.size(shown.reduce(0) { $0 + offer.info.files[$1].size }),
         ]
         if offer.info.isPrivate { parts.append(t("home.torrentPrivate")) }
         return parts.joined(separator: " · ")
-    }
-
-    /// The space left once Settings' minimum is kept free.
-    @ViewBuilder
-    private var roomWarning: some View {
-        let size = viewModel.torrentWantedSize
-        if let free = DownloadManager.volumeFreeSpace(viewModel.torrentOutputDir),
-           case let room = free - (AppSettings.minimumFreeBytes() ?? 0), size > room {
-            Label(
-                room > 0
-                    ? t("home.fileNoRoom", [
-                        "size": formatSize(size), "free": formatSize(room),
-                    ])
-                    : t("home.fileNoRoomAtAll"),
-                systemImage: "externaldrive.badge.exclamationmark"
-            )
-            .font(.caption)
-            .foregroundStyle(.orange)
-        }
     }
 
     private var fileList: some View {
@@ -108,10 +72,10 @@ struct TorrentCard: View {
                 Text(t("home.torrentChosen", [
                     "chosen": "\(shown.filter { viewModel.torrentPriorities[$0] > 0 }.count)",
                     "count": "\(shown.count)",
-                    "size": formatSize(viewModel.torrentWantedSize),
+                    "size": Figures.size(viewModel.torrentWantedSize),
                 ]))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Theme.tertiary)
                 Spacer()
                 Button(t("home.torrentSelectAll")) { setAll(4) }
                 Button(t("home.torrentSelectNone")) { setAll(0) }
@@ -123,8 +87,10 @@ struct TorrentCard: View {
                         row(index)
                     }
                 }
+                .padding(12)
             }
-            .frame(maxHeight: 260)
+            .frame(maxHeight: 280)
+            .card(radius: 14)
         }
     }
 
@@ -146,9 +112,9 @@ struct TorrentCard: View {
             }
             .toggleStyle(.checkbox)
             Spacer(minLength: 8)
-            Text(DownloadProgress.formatBytes(Double(file.size)))
+            Text(Figures.size(file.size))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.tertiary)
             Picker(t("home.torrentPriority"), selection: priority) {
                 Text(t("home.torrentPriorityNormal")).tag(UInt8(4))
                 Text(t("home.torrentPriorityHigh")).tag(UInt8(7))

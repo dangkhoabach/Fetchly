@@ -10,7 +10,7 @@ struct SiteGrabberView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(t("siteGrab.help")).font(.callout).foregroundStyle(.secondary)
+            Text(t("siteGrab.help")).font(.callout).foregroundStyle(Theme.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack {
@@ -18,9 +18,9 @@ struct SiteGrabberView: View {
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { if !viewModel.scanning { viewModel.scan() } }
                 if viewModel.scanning {
-                    Button(t("siteGrab.stop")) { viewModel.stop() }
+                    Button(t("siteGrab.stop")) { viewModel.stop() }.quietButtonStyle()
                 } else {
-                    Button(t("siteGrab.scan")) { viewModel.scan() }
+                    Button(t("siteGrab.scan")) { viewModel.scan() }.quietButtonStyle()
                         .disabled(viewModel.address.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
@@ -43,7 +43,7 @@ struct SiteGrabberView: View {
                         "pages": "\(viewModel.progress?.pagesRead ?? 0)",
                         "files": "\(viewModel.progress?.filesFound ?? 0)",
                     ]))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Theme.tertiary)
                 }
             }
 
@@ -51,14 +51,14 @@ struct SiteGrabberView: View {
                 kindToggles
                 fileList
                 HStack {
-                    Button(t("siteGrab.chooseAll")) { viewModel.chooseAll(true) }
-                    Button(t("siteGrab.chooseNone")) { viewModel.chooseAll(false) }
+                    Button(t("siteGrab.chooseAll")) { viewModel.chooseAll(true) }.quietButtonStyle()
+                    Button(t("siteGrab.chooseNone")) { viewModel.chooseAll(false) }.quietButtonStyle()
                 }
                 .controlSize(.small)
             }
 
             if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage).foregroundStyle(.red).font(.callout)
+                Text(errorMessage).foregroundStyle(Theme.bad).font(.callout)
             }
 
             LabeledContent(t("siteGrab.folder")) {
@@ -71,9 +71,11 @@ struct SiteGrabberView: View {
                     }
                 }
             }
-            Text(t("siteGrab.folderHelp")).font(.caption).foregroundStyle(.secondary)
+            Text(t("siteGrab.folderHelp")).font(.caption).foregroundStyle(Theme.tertiary)
         }
-        .padding(20)
+        .padding(.horizontal, 24)
+        .padding(.top, 2)
+        .padding(.bottom, 20)
     }
 
     private var kindToggles: some View {
@@ -101,13 +103,16 @@ struct SiteGrabberView: View {
             )) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: file.name).lineLimit(1).truncationMode(.middle)
-                    Text(verbatim: file.folder).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: file.folder).font(.caption).foregroundStyle(Theme.tertiary)
                         .lineLimit(1).truncationMode(.head)
                 }
             }
         }
-        .listStyle(.bordered)
-        .frame(height: 220)
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
+        .frame(height: 260)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .card(radius: 14)
     }
 
     private func depthLabel(_ depth: Int) -> String {

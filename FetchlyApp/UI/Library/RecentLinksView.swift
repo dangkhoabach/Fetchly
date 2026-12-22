@@ -62,26 +62,25 @@ struct RecentLinksView: View {
                 recentRow(entry)
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .staysBelowTitle()
         }
     }
 
     private func recentRow(_ entry: UrlHistoryEntry) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
+            IconTile(systemImage: "link", size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).font(.callout).lineLimit(1)
+                Text(entry.title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(
-                    entry.lastFetchedAt.formatted(date: .abbreviated, time: .shortened)
+                    entry.lastFetchedAt.shown(date: .abbreviated, time: .shortened)
                         + (entry.fetchCount > 1 ? " · " + t("library.recentFetchCount", ["count": "\(entry.fetchCount)"]) : "")
                 )
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.tertiary)
             }
             Spacer()
-            Button { viewModel.refetch(entry.url) } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("library.refetch"))
-            Button { pendingDeleteRecent = entry } label: { Image(systemName: "trash") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("library.delete"))
+            IconButton(t("library.refetch"), "arrow.clockwise") { viewModel.refetch(entry.url) }
+            IconButton(t("library.delete"), "trash") { pendingDeleteRecent = entry }
         }
         .padding(.vertical, 6)
     }
