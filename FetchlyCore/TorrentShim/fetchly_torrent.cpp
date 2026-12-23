@@ -8,6 +8,7 @@
 #include <libtorrent/address.hpp>
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/create_torrent.hpp>
+#include <libtorrent/disk_interface.hpp>
 #include <libtorrent/ip_filter.hpp>
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -135,9 +136,6 @@ void prioritize_edges(lt::torrent_handle const &handle) {
     }
     if (!pieces.empty()) handle.prioritize_pieces(pieces);
 }
-
-// Thrown out of libtorrent's hashing loop to stop making a torrent.
-struct create_stopped {};
 
 // Finder's own files in a folder aren't part of what is shared.
 bool worth_sharing(std::string const &path) {
@@ -847,17 +845,25 @@ bool ft_create_torrent(const ft_create_params *params, uint8_t **data, size_t *s
         if (params->creator != nullptr && *params->creator != '\0') maker.set_creator(params->creator);
         maker.set_priv(params->is_private);
         int const total = maker.num_pieces();
+        lt::disk_interface *disk = nullptr;
+        auto const disk_io = [&](lt::io_context &ios, lt::settings_interface const &settings, lt::counters &counters) {
+            auto made = lt::default_disk_io_constructor(ios, settings, counters);
+            disk = made.get();
+            return made;
+        };
+        bool stopped = false;
         auto const on_piece = [&](lt::piece_index_t piece) {
-            // libtorrent's hashing loop stops its disk threads as this
-            // leaves it.
-            if (params->progress != nullptr && !params->progress(params->context, static_cast<int>(piece) + 1, total)) {
-                throw create_stopped{};
-            }
+            if (stopped || params->progress == nullptr) return;
+            if (params->progress(params->context, static_cast<int>(piece) + 1, total)) return;
+            // Throwing out of libtorrent's hashing loop would free the file
+            // list while its disk threads still read it. They end first, and
+            // the loop then runs out of work by itself.
+            stopped = true;
+            disk->abort(true);
         };
         lt::error_code ec;
-        try {
-            lt::set_piece_hashes(maker, parent, on_piece, ec);
-        } catch (create_stopped const &) {
+        lt::set_piece_hashes(maker, parent, lt::settings_pack(), disk_io, on_piece, ec);
+        if (stopped) {
             copy_text(error, error_size, "stopped");
             return false;
         }

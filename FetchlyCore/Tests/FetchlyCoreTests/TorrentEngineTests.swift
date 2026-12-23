@@ -829,6 +829,31 @@ struct TorrentEngineTests {
         #expect(serviceSeen.allSatisfy { (0...1).contains($0) })
     }
 
+    /// Stopping partway used to free the list of files while the disk threads
+    /// still read it, which brought the torrent engine down.
+    @Test func stoppingAFolderOfManyFilesIsSafe() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let content = Self.bytes(20_000)
+        for i in 0..<2000 {
+            try content.write(to: source.appendingPathComponent("a-rather-long-file-name-number-\(i).bin"))
+        }
+        let params = TorrentCreateParams(path: source.path, pieceSize: 16 << 10)
+        // Several at a time: the disk threads are late more often on a busy Mac.
+        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+            for _ in 0..<30 {
+                var pieces = 0
+                #expect(throws: TorrentError.cancelled) {
+                    try TorrentInfo.create(params) { _ in
+                        pieces += 1
+                        return pieces < 20
+                    }
+                }
+                #expect(pieces == 20)
+            }
+        }
+    }
+
     /// The service stops making a torrent when asked, and answers other
     /// requests while it works.
     @Test func theServiceStopsMakingATorrentWhenAsked() throws {
