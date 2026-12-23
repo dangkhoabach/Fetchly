@@ -2250,13 +2250,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download video and audio with yt-dlp, in a native Mac app."
+            "value": "A download manager for files, torrents and video, all in one list."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tải video và âm thanh bằng yt-dlp, trong một ứng dụng Mac gốc."
+            "value": "Trình quản lý tải cho file, torrent và video, tất cả trong một danh sách."
           }
         }
       }
