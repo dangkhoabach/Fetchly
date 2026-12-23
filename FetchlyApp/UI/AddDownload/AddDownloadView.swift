@@ -159,6 +159,8 @@ struct AddDownloadView: View {
                     TorrentCard(offer: torrent, viewModel: viewModel)
                 } else if let info = viewModel.info {
                     infoSection(info)
+                } else if viewModel.loading, let card = viewModel.expectedCard {
+                    ResultSkeleton(card: card)
                 } else if !viewModel.loading, viewModel.errorMessage == nil {
                     recentSection
                 }
@@ -546,17 +548,20 @@ struct AddDownloadView: View {
     }
 
     private func infoHeader(_ info: VideoInfo) -> some View {
-        HStack(alignment: .center, spacing: 16) {
-            ZStack {
-                Theme.accentSoft
-                Image(systemName: info.formats.contains(where: \.hasVideo) ? "play" : viewModel.selectsAudio ? "music.note" : "photo")
-                    .font(.system(size: 26))
-                    .foregroundStyle(Theme.accent)
-                if let thumbnail = info.thumbnail, let address = URL(string: thumbnail) {
-                    AsyncImage(url: address) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Color.clear
+        let picture = info.thumbnail.flatMap(URL.init(string:))
+        return HStack(alignment: .center, spacing: 16) {
+            AsyncImage(url: picture) { phase in
+                if let image = phase.image {
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } else if picture != nil, phase.error == nil {
+                    // The block of the placeholder before this card, still there.
+                    SkeletonBlock(height: 99)
+                } else {
+                    ZStack {
+                        Theme.accentSoft
+                        Image(systemName: info.formats.contains(where: \.hasVideo) ? "play" : viewModel.selectsAudio ? "music.note" : "photo")
+                            .font(.system(size: 26))
+                            .foregroundStyle(Theme.accent)
                     }
                 }
             }

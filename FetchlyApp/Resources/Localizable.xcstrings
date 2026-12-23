@@ -6290,6 +6290,23 @@
         }
       }
     },
+    "loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải"
+          }
+        }
+      }
+    },
     "home.torrentLoadError": {
       "extractionState": "manual",
       "localizations": {

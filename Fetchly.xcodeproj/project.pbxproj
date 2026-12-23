@@ -10,6 +10,7 @@
 		00416EB0572953FDB5D73E34 /* AddSheetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EDFB9D9C5EE25FE39AD983C /* AddSheetParts.swift */; };
 		57F54550915B8997EEE73F6F /* FinishedTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1F2DE6EB4012B6E59AC4A17 /* FinishedTile.swift */; };
 		A0FDBA3DE9DAEACCE2E562E8 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 276BCB8AC0A7DE86A8098EDA /* Theme.swift */; };
+		5E1D0C7A94B2F3681A6D4E01 /* Skeleton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1D0C7A94B2F3681A6D4E02 /* Skeleton.swift */; };
 		67BCE43024133F4C45093EC2 /* SpeedHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99E8128F9B17BD108C496F6D /* SpeedHero.swift */; };
 		25534D31D8CFD487C98A945E /* BlockGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3133792FB5EBF01B564EBCBC /* BlockGrid.swift */; };
 		53E0A9FB7E32E6E77D9BC6FB /* TransferRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B50590F9CF577F8EBF3170C8 /* TransferRow.swift */; };
@@ -137,6 +138,7 @@
 		3EDFB9D9C5EE25FE39AD983C /* AddSheetParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSheetParts.swift; sourceTree = "<group>"; };
 		B1F2DE6EB4012B6E59AC4A17 /* FinishedTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinishedTile.swift; sourceTree = "<group>"; };
 		276BCB8AC0A7DE86A8098EDA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		5E1D0C7A94B2F3681A6D4E02 /* Skeleton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Skeleton.swift; sourceTree = "<group>"; };
 		99E8128F9B17BD108C496F6D /* SpeedHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedHero.swift; sourceTree = "<group>"; };
 		3133792FB5EBF01B564EBCBC /* BlockGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockGrid.swift; sourceTree = "<group>"; };
 		B50590F9CF577F8EBF3170C8 /* TransferRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferRow.swift; sourceTree = "<group>"; };
@@ -316,6 +318,7 @@
 			isa = PBXGroup;
 			children = (
 				276BCB8AC0A7DE86A8098EDA /* Theme.swift */,
+				5E1D0C7A94B2F3681A6D4E02 /* Skeleton.swift */,
 				87626FEDBFB78A6D0CB814FF /* TorrentInspector.swift */,
 				0AE0CCA4DFAB8BC1F95FCEE8 /* DownloadInspector.swift */,
 				3E63D711387AE20C5A978861 /* ContentView.swift */,
@@ -629,6 +632,7 @@
 				00416EB0572953FDB5D73E34 /* AddSheetParts.swift in Sources */,
 				57F54550915B8997EEE73F6F /* FinishedTile.swift in Sources */,
 				A0FDBA3DE9DAEACCE2E562E8 /* Theme.swift in Sources */,
+				5E1D0C7A94B2F3681A6D4E01 /* Skeleton.swift in Sources */,
 				67BCE43024133F4C45093EC2 /* SpeedHero.swift in Sources */,
 				25534D31D8CFD487C98A945E /* BlockGrid.swift in Sources */,
 				53E0A9FB7E32E6E77D9BC6FB /* TransferRow.swift in Sources */,

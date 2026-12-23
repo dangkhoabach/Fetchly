@@ -60,6 +60,11 @@ final class AddDownloadViewModel {
     var torrentSequential = false
     /// What the spinner waits for, when it takes longer than a moment.
     private(set) var loadingNote: String?
+    /// The card a fetch will end in, once the link or its server has told;
+    /// its placeholder shows until then.
+    private(set) var expectedCard: ExpectedCard?
+
+    enum ExpectedCard { case media, torrent }
 
     /// The link the card on screen is about. With other text in the field,
     /// Fetch comes back.
@@ -164,6 +169,7 @@ final class AddDownloadViewModel {
             return
         }
         errorMessage = nil
+        expectedCard = nil
 
         if isPlaylistUrl(trimmed) {
             await expandPlaylist(trimmed)
@@ -216,6 +222,7 @@ final class AddDownloadViewModel {
             return
         case .media:
             guard !Task.isCancelled else { return }
+            expectedCard = .media
         }
 
         do {
@@ -264,6 +271,7 @@ final class AddDownloadViewModel {
             return
         }
         if link.lowercased().hasPrefix("magnet:") { loadingNote = t("home.torrentFetchingDetails") }
+        expectedCard = .torrent
         do {
             let offer = try await LinkStarter.loadTorrent(link)
             guard !Task.isCancelled else { return }
