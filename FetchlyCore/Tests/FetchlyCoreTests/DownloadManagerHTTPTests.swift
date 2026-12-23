@@ -68,7 +68,9 @@ struct DownloadManagerHTTPTests {
 
         let first = manager(repo)
         let id = try await first.start(request(server.url), kind: .http)
-        try await Task.sleep(for: .milliseconds(800))
+        await eventually(timeout: .seconds(20)) {
+            SegmentPlanner.written(await first.snapshot(downloadId: id)?.segments ?? []) > 0
+        }
         await first.shutdown()
         #expect(try repo.status(id: id) == .paused)
         let saved = try #require(try repo.loadHTTPState(id: id, part: 0))
