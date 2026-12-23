@@ -209,7 +209,8 @@ struct MediaPipelineTests {
         let snapshot = try await waitForBytes(h, moreThan: 0)
         #expect(snapshot.totalBytes == Int64(2 * server.body.count), "the total is both formats together")
         #expect(snapshot.connections > 0)
-        #expect(h.recorder.all.contains { if case .progress = $0 { true } else { false } })
+        // The event is on its way to the recorder when the bytes show.
+        try await wait(for: h) { if case .progress = $0 { true } else { false } }
         try await wait(for: h, terminal)
     }
 
