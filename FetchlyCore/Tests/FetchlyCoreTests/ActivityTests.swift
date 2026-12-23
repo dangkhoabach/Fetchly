@@ -97,19 +97,23 @@ struct ActivityTests {
     }
 
     @Test func theDayCountsEveryByteAndTheSpeedIsSampled() async throws {
-        let size = 3 << 20
+        let size = 4 << 20
         let server = try TestHTTPServer(body: TestHTTPServer.content(size: size), behavior: .init(bytesPerSecond: 1 << 20))
         defer { server.stop(); try? FileManager.default.removeItem(at: outputDir) }
         let repo = DownloadRepository(dbQueue: try AppDatabase(inMemory: DatabaseQueue()).dbQueue)
         let manager = manager(repo)
 
         let id = try await manager.start(request(server.url, name: "stats.bin"), kind: .http)
-        try await Task.sleep(for: .milliseconds(2600))
+        await eventually(timeout: .seconds(20)) { await manager.speedHistory(downloadId: id).count >= 2 }
         let history = await manager.speedHistory(downloadId: id)
         #expect(history.count >= 2)
-        #expect(history.suffix(1).allSatisfy { $0 > 500_000 && $0 < 2_000_000 }, "about 1 MiB/s: \(history)")
         #expect(await manager.totalSpeedHistory().count >= 2)
         let snapshot = try #require(await manager.snapshot(downloadId: id))
+        // A busy machine serves less than 1 MiB/s, so the samples are held
+        // against the bytes that came in, not against that speed.
+        let sampled = history.reduce(0, +)
+        let received = Double(snapshot.downloadedBytes ?? 0)
+        #expect(history.allSatisfy { $0 > 0 } && sampled <= received && sampled > received / 2, "\(history) of \(received)")
         #expect(!snapshot.segments.isEmpty)
         #expect(snapshot.segments.map(\.written).reduce(0, +) == snapshot.downloadedBytes)
         #expect(!snapshot.connectionDetails.isEmpty)

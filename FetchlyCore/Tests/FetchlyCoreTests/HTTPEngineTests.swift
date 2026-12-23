@@ -644,8 +644,14 @@ struct HTTPEngineTests {
         #expect(await h.engine.snapshot(id: h.id)?.connections == 2)
 
         await h.engine.setSpeedLimit(nil)
-        try await Task.sleep(for: .milliseconds(1800))
-        #expect(await h.engine.snapshot(id: h.id)?.connections == 8)
+        // All eight are open for about a second, sooner or later depending on
+        // how busy the machine is.
+        var most = 0
+        await eventually(timeout: .seconds(20)) {
+            most = max(most, await h.engine.snapshot(id: h.id)?.connections ?? 0)
+            return most == 8
+        }
+        #expect(most == 8)
         server.update { $0.bytesPerSecond = nil }
         #expect(completedPath(await outcome(of: h)) != nil)
     }
